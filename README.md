@@ -88,7 +88,7 @@ seq next parent|child SEQ|sibling SEQ
 seq new parent|child SEQ|sibling SEQ [new options]
 seq list|tree [SEQ] [--depth N]
 seq convert FILE... --to SCHEME [--dry-run --yes]
-seq reparent FILE TARGET-SEQ [--recursive --dry-run --yes]
+seq reparent FILE PARENT-FILE [--recursive --dry-run --yes]
 seq as-parent FILE
 llm-wiki ingest SOURCE... Distill file or URL sources into the LLM wiki;
                           re-running continues an interrupted ingest

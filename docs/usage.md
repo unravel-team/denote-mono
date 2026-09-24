@@ -94,13 +94,34 @@ denote seq new sibling 1=1 --title "Planning"       # => 1=2
 denote seq next child 1                             # print the next free slot
 denote seq list [SEQ] [--depth N]                   # flat listing
 denote seq tree [SEQ] [--depth N]                   # indented tree
-denote seq reparent FILE TARGET-SEQ [--recursive]   # move a subtree
+denote seq reparent FILE PARENT-FILE [--recursive]  # move under a parent note
 denote seq convert FILE... --to alphanumeric        # change scheme
 denote seq as-parent FILE                           # give a note a new top-level seq
 ```
 
 Schemes: `numeric` (default), `alphanumeric`, `alphanumeric-delimited`.
 Batch mutations print their plan and require `--yes`.
+
+`reparent` takes exactly two file paths, not a raw sequence number. Both
+files must be in the selected silo. The parent must be an existing Denote
+file with a valid sequence signature; the source may have no signature.
+The source receives the next free child sequence under that parent.
+Paths are relative to the current working directory, or absolute.
+
+For example, from your notes directory:
+
+```sh
+denote seq reparent \
+  20260924T093335--understanding-harbor-for-evals-and-rl.md \
+  20260903T174127==60--threads-to-unravel__llm_projects_structure.org \
+  --dry-run
+```
+
+This plans a signature such as `60=1` (or the next available child).
+Replace `--dry-run` with `--yes` to apply. Without `--recursive`, only the
+source note is renamed. With `--recursive`, its sequenced descendants
+are renamed too, preserving their relative sequence suffixes. A note
+cannot be reparented under itself or one of its descendants.
 
 ## Silos
 

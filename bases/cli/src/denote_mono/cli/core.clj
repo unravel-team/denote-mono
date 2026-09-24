@@ -11,6 +11,7 @@
             [denote-mono.config.interface :as config]
             [denote-mono.editor.interface :as editor]
             [denote-mono.filename.interface :as filename]
+            [denote-mono.filesystem.interface :as fs]
             [denote-mono.llm-wiki.interface :as llm-wiki]
             [denote-mono.note.interface :as note]
             [denote-mono.process.interface :as process]
@@ -64,7 +65,7 @@ Commands:
   seq list [SEQ] [--depth N]
   seq tree [SEQ] [--depth N]
   seq convert FILE... --to SCHEME [--dry-run --yes]
-  seq reparent FILE TARGET-SEQ [--recursive --dry-run --yes]
+  seq reparent FILE PARENT-FILE [--recursive --dry-run --yes]
   seq as-parent FILE [--dry-run]
   llm-wiki ingest SOURCE...  Distill source files or URLs into the LLM wiki
   llm-wiki query QUESTION  Answer a question from the LLM wiki (--save)
@@ -143,7 +144,7 @@ Folgezettel tree: children refine their parents.
   denote seq next child 1        print the next free slot
   denote seq list [SEQ]          flat listing (--depth N)
   denote seq tree [SEQ]          indented tree (--depth N)
-  denote seq reparent FILE SEQ   move a subtree (--recursive)
+  denote seq reparent FILE PARENT-FILE   move under a parent note (--recursive)
   denote seq convert FILE... --to SCHEME
   denote seq as-parent FILE      give a note a new top-level sequence
 
@@ -890,33 +891,65 @@ Batch mutations print their plan and require --yes."})
                 {:exit (exit-codes :usage),
                  :out "Usage: denote seq convert FILE... --to SCHEME"}))
           "reparent"
-            (let [[file target-sequence] rest-args]
-              (if (and file target-sequence)
-                (let [{:keys [sequences by-sequence]} (silo-sequences context)
-                      old-sequence (sequence/file-sequence file)
-                      new-sequence
-                        (sequence/next-child sequences target-sequence scheme)
-                      plans (into [(rename/plan-rename file
-                                                       {:signature new-sequence}
-                                                       context
-                                                       {})]
-                                  (when (and (:recursive options) old-sequence)
-                                    (for [descendant (sequence/relative
-                                                       sequences
-                                                       old-sequence
-                                                       :all-children
-                                                       scheme)]
-                                      (rename/plan-rename
-                                        (:path (by-sequence descendant))
-                                        {:signature
-                                         (str new-sequence
-                                              (subs descendant
-                                                    (count old-sequence)))}
-                                        context
-                                        {}))))]
+            (let [[file parent-file] rest-args]
+              (if (= 2 (count rest-args))
+                (let
+                  [parent-path (fs/canonical parent-file)
+                   _ (when-not (and (.isFile (io/file parent-path))
+                                    (filename/valid-denote-filename?
+                                      parent-path))
+                       (throw (ex-info (str "Not a Denote file: " parent-file)
+                                       {:type :validation})))
+                   ;; [ref:silo_path_containment]
+                   _ (when-not (fs/inside-root? (get-in context [:silo :path])
+                                                parent-path)
+                       (throw (ex-info
+                                (str
+                                  "Parent file is outside the selected silo: "
+                                  parent-file)
+                                {:type :validation})))
+                   target-sequence
+                     (or (sequence/file-sequence parent-path)
+                         (throw
+                           (ex-info
+                             (str
+                               "Parent file has no valid sequence signature: "
+                               parent-file)
+                             {:type :validation})))
+                   {:keys [sequences by-sequence]} (silo-sequences context)
+                   old-sequence (sequence/file-sequence file)
+                   _ (when (and old-sequence
+                                (some #{target-sequence}
+                                      (sequence/sequences-with-prefix
+                                        [target-sequence]
+                                        old-sequence
+                                        scheme)))
+                       (throw
+                         (ex-info
+                           "Cannot reparent a note under itself or its descendant"
+                           {:type :validation})))
+                   new-sequence
+                     (sequence/next-child sequences target-sequence scheme)
+                   plans (into
+                           [(rename/plan-rename file
+                                                {:signature new-sequence}
+                                                context
+                                                {})]
+                           (when (and (:recursive options) old-sequence)
+                             (for [descendant (sequence/relative sequences
+                                                                 old-sequence
+                                                                 :all-children
+                                                                 scheme)]
+                               (rename/plan-rename
+                                 (:path (by-sequence descendant))
+                                 {:signature (str new-sequence
+                                                  (subs descendant
+                                                        (count old-sequence)))}
+                                 context
+                                 {}))))]
                   (apply-or-confirm plans options))
                 {:exit (exit-codes :usage),
-                 :out "Usage: denote seq reparent FILE TARGET-SEQUENCE"}))
+                 :out "Usage: denote seq reparent FILE PARENT-FILE"}))
           "as-parent"
             (let [file (first rest-args)]
               (cond (nil? file) {:exit (exit-codes :usage),
