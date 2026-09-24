@@ -506,15 +506,63 @@
            "--title" "one-one"
            "--date" "2025-01-02 00:00:00")
   (run-cli "seq" "new" "parent" "--title" "two" "--date" "2025-01-03 00:00:00")
-  (let [two-path (str *notes-root* "/20250103T000000==2--two.org")]
+  (let [two-path (str *notes-root* "/20250103T000000==2--two.org")
+        parent-path (str *notes-root* "/20250101T000000==1--one.org")]
     (testing "without --yes, prints plan and asks"
-      (is (= 3 (:exit (run-cli "seq" "reparent" two-path "1")))))
+      (is (= 3 (:exit (run-cli "seq" "reparent" two-path parent-path)))))
     (testing "with --yes, renames to next child of target"
-      (let [{:keys [exit]} (run-cli "seq" "reparent" two-path "1" "--yes")]
+      (let [{:keys [exit]} (run-cli "seq" "reparent" two-path parent-path "--yes")]
         (is (zero? exit))
         (is (.exists (java.io.File. (str
                                       *notes-root*
                                       "/20250103T000000==1=2--two.org"))))))))
+
+(deftest seq-reparent-file-arguments
+  (let [parent (str *notes-root* "/20260903T174127==60--threads__llm.org")
+        source (str *notes-root* "/20260924T093335--harbor.md")
+        destination (str *notes-root* "/20260924T093335==60=1--harbor.md")]
+    (spit parent "parent")
+    (spit source "source")
+    (testing "unsigned markdown source accepts org parent path without mutation in dry run"
+      (let [{:keys [exit out]} (run-cli "seq" "reparent" source parent "--dry-run")]
+        (is (zero? exit))
+        (is (str/includes? out "==60=1--harbor.md"))
+        (is (.exists (java.io.File. source)))
+        (is (not (.exists (java.io.File. destination))))))
+    (testing "exactly two file arguments required"
+      (doseq [args [[source] [source parent "extra"]]]
+        (let [{:keys [exit out]} (apply run-cli "seq" "reparent" args)]
+          (is (= 2 exit))
+          (is (str/includes? out "FILE PARENT-FILE")))) )
+    (testing "invalid parents fail before mutation"
+      (let [outside (str *work-root* "/20250101T000000==60--outside.org")
+            directory (str *notes-root* "/20250102T000000==60--directory.org")]
+        (spit outside "outside")
+        (.mkdir (java.io.File. directory))
+        (doseq [target ["60" (str *notes-root* "/20250101T000000==60--missing.org")
+                        (str *notes-root* "/20240101T000000--alpha__clojure.org")
+                        outside directory]]
+          (is (= 3 (:exit (run-cli "seq" "reparent" source target "--yes")))) )
+        (is (.exists (java.io.File. source)))))
+    (testing "confirmed rename preserves content"
+      (is (zero? (:exit (run-cli "seq" "reparent" source parent "--yes"))))
+      (is (.exists (java.io.File. destination)))
+      (when (.exists (java.io.File. destination))
+        (is (= "source" (slurp destination)))))))
+
+(deftest seq-reparent-recursive-files
+  (let [parent (str *notes-root* "/20250101T000000==1--parent.org")
+        source (str *notes-root* "/20250102T000000==2--source.org")
+        child (str *notes-root* "/20250103T000000==2=1--child.org")]
+    (doseq [path [parent source child]] (spit path "note"))
+    (testing "cannot reparent beneath self or descendant"
+      (doseq [target [source child]]
+        (is (= 3 (:exit (run-cli "seq" "reparent" source target "--recursive" "--yes")))))
+      (is (.exists (java.io.File. source))))
+    (testing "recursive rename preserves descendant suffix"
+      (is (zero? (:exit (run-cli "seq" "reparent" source parent "--recursive" "--yes"))))
+      (is (.exists (java.io.File. (str *notes-root* "/20250102T000000==1=1--source.org"))))
+      (is (.exists (java.io.File. (str *notes-root* "/20250103T000000==1=1=1--child.org")))))))
 
 (deftest completions-command
   (testing "bash script covers commands and flags, and parses with bash -n"
