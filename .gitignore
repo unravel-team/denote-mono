@@ -5,4 +5,5 @@ target/
 .nrepl-port
 .agents/plans/
 .pi/extensions/simplify-code.json
+.pi/subagents/artifacts/
 .antqtool.lastupdated
