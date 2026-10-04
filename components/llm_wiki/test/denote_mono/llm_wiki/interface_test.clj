@@ -444,6 +444,27 @@
                  "source not on disk: raw/20240102T000000--gone.txt"]]
                (mapv (juxt :check :path :detail) problems)))))))
 
+(deftest lint-invalid-source-ref-test
+  (doseq [target ["file:~/sources/original.md" "file:../original.md" "file: "]]
+    (testing (str "unsupported source target: " target)
+      (let [context (clean-wiki-context)
+            path (write-note! context
+                              {:id "20240103T000000",
+                               :sig "2",
+                               :title "Invalid Source",
+                               :keywords [],
+                               :body (str "See [Alpha](denote:20240101T000000)."
+                                          "\n\n## Sources\n\n- [original]("
+                                          target
+                                          ")\n")})]
+        (llm-wiki/regenerate-index context)
+        (is (= [{:check :invalid-source-ref,
+                 :path (.getName (File. path)),
+                 :detail
+                 (str "source must be an HTTP(S) URL or an absolute file path: "
+                      target)}]
+               (:problems (llm-wiki/lint context {}))))))))
+
 (deftest lint-fix-test
   (let [context (clean-wiki-context)]
     (fs/write-text (wiki-path context "index.md") "stale")

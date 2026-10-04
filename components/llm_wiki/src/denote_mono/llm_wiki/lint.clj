@@ -52,18 +52,29 @@
 
 (defn- source-problems
   [context notes texts]
-  (mapcat (fn [{:keys [path relative-path]}]
-            (when-let [text (texts path)]
-              (let [targets (provenance/provenance-link-targets text)]
-                (if (empty? targets)
-                  (when-not (provenance/hand-written? text)
-                    [(problem :missing-source relative-path "no source link")])
-                  (for [target targets
-                        :let [ref (provenance/normalize-source-ref target)]
-                        :when (and ref (not (source-on-disk? context ref)))]
-                    (problem :source-missing-on-disk
-                             relative-path
-                             (str "source not on disk: " ref)))))))
+  (mapcat
+    (fn [{:keys [path relative-path]}]
+      (when-let [text (texts path)]
+        (let [targets (provenance/provenance-link-targets text)]
+          (if (empty? targets)
+            (when-not (provenance/hand-written? text)
+              [(problem :missing-source relative-path "no source link")])
+            (keep
+              (fn [target]
+                (let [ref (provenance/normalize-source-ref target)]
+                  (cond
+                    (nil? ref)
+                      (problem
+                        :invalid-source-ref
+                        relative-path
+                        (str
+                          "source must be an HTTP(S) URL or an absolute file path: "
+                          target))
+                    (not (source-on-disk? context ref))
+                      (problem :source-missing-on-disk
+                               relative-path
+                               (str "source not on disk: " ref)))))
+              targets)))))
     notes))
 
 (def ^:private md-link-pattern #"\[[^\]]*\]\(([^)]+)\)")
