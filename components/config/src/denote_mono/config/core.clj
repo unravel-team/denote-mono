@@ -2,7 +2,9 @@
   "Configuration loading, merging, and validation for denote-mono."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
-            [clojure.string :as str]))
+            [clojure.string :as str]
+            [rewrite-clj.node :as n]
+            [rewrite-clj.zip :as z]))
 
 (def default-config
   {:default-silo nil,
@@ -111,6 +113,53 @@
              (cond-> [silo-path]
                llm-wiki-path (conj (str llm-wiki-path "/wiki")
                                    (str llm-wiki-path "/raw"))))}))
+
+;;;; Adding a silo to an existing config file
+;;
+;; The file is hand-written, so it is edited as text: comments, key order,
+;; and layout all survive; only the new entry is inserted.
+
+(defn- multi-line? [zloc] (str/includes? (z/string zloc) "\n"))
+
+(defn- append-entry
+  "Append K V to the map at MAP-LOC, on a line of its own aligned with the
+  existing keys when the map already spans lines. Returns the map zloc."
+  [map-loc k v]
+  (let [first-key (z/down map-loc)]
+    (if (and first-key (multi-line? map-loc))
+      (let [indent (dec (second (z/position first-key)))]
+        ;; Raw inserts land immediately right of the last value, so they
+        ;; are made in reverse order.
+        (-> (reduce z/insert-right*
+                    (z/rightmost first-key)
+                    [(n/coerce v) (n/spaces 1) (n/coerce k) (n/spaces indent)
+                     (n/newlines 1)])
+            z/up))
+      (z/assoc map-loc k v))))
+
+(defn add-silo-text
+  "TEXT of a config file with silo SILO-KEY (ENTRY, e.g. {:path \"~/x\"})
+  added to its :silos map. Everything else in TEXT is kept byte for byte.
+  Throws ex-info {:type :validation} when TEXT is not a config map or
+  already names that silo."
+  [text silo-key entry]
+  (let [root (z/of-string text {:track-position? true})]
+    (when-not (and root (z/map? root))
+      (throw (ex-info "Config file does not hold a map" {:type :validation})))
+    (let [silos (z/get root :silos)]
+      (when (and silos (not (z/map? silos)))
+        (throw (ex-info ":silos must be a map" {:type :validation})))
+      (when (and silos (z/get silos silo-key))
+        (throw (ex-info (str "Silo " (name silo-key) " is already configured")
+                        {:type :validation, :silo silo-key})))
+      (z/root-string (if silos
+                       (append-entry silos silo-key entry)
+                       (append-entry root :silos {silo-key entry}))))))
+
+(defn new-config-text
+  "Annotated text of a fresh config file whose only content is ACTIVE."
+  [active]
+  (render-config-text active))
 
 (defn init-apply!
   "Apply an init PLAN: create the silo directories (mkdir -p semantics)

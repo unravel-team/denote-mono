@@ -73,6 +73,8 @@ Commands:
   silo list        List configured silos
   silo path [NAME] Print the path of a silo
   silo doctor      Check that configured silos exist
+  silo new NAME    Add a silo to the config and create it
+                   (--path DIR --llm-wiki)
   config show      Print the effective config as EDN (--json)
   config path      Print the config file path
   doctor           Check config, silos, tools, and editor
@@ -123,7 +125,10 @@ every ingested source.
 
   denote silo list          name and path of every silo
   denote silo path [NAME]   print one path (default silo if omitted)
-  denote silo doctor        check that the directories exist",
+  denote silo doctor        check that the directories exist
+  denote silo new NAME --path DIR [--llm-wiki]
+                            add a silo to the config file and create its
+                            directory; --llm-wiki makes it an LLM wiki",
    "links"
    "Notes link to each other by identifier:
 
@@ -690,6 +695,13 @@ Batch mutations print their plan and require --yes."})
          [nil "--max-rounds N" "Cap agentic tool rounds" :parse-fn parse-long]]
         context-options))
 
+(def ^:private silo-options
+  ;; No --silo/--root here: these commands are about the configured
+  ;; silos themselves. --config picks the file to read or extend.
+  [[nil "--path DIR" "Directory of the new silo (new)"]
+   [nil "--llm-wiki" "Make the new silo an LLM wiki (new)"]
+   [nil "--config PATH" "Config file path"]])
+
 (def ^:private config-options
   ;; No --silo/--root here: config show/path are about the configuration
   ;; itself, not any silo context. --config picks the file to inspect.
@@ -744,10 +756,10 @@ Batch mutations print their plan and require --yes."})
     :options seq-options,
     :subcommands ["as-parent" "convert" "list" "new" "next" "reparent" "tree"]}
    {:name "silo",
-    :usage "silo list | path [NAME] | doctor",
+    :usage "silo list | path [NAME] | doctor | new NAME --path DIR",
     :description "Silo operations",
-    :options [],
-    :subcommands ["doctor" "list" "path"]}
+    :options silo-options,
+    :subcommands ["doctor" "list" "new" "path"]}
    {:name "config",
     :usage "config show | path [OPTIONS]",
     :description "Configuration operations",
@@ -1118,41 +1130,114 @@ Batch mutations print their plan and require --yes."})
            :out
            "Usage: denote llm-wiki ingest SOURCE... | query QUESTION | lint"})))))
 
+(defn- overlapping-silo
+  "The configured silo whose directory contains DIR or lies inside it."
+  [cfg env dir]
+  (some (fn [[_ {:keys [root path], :as silo}]]
+          (let [other (fs/canonical (or root path))]
+            (when (or (fs/inside-root? other dir) (fs/inside-root? dir other))
+              silo)))
+        (silo/all-silos cfg env)))
+
+(defn- new-silo
+  "Register silo SILO-NAME in the config file and create its directory. The
+  file is extended as text, so comments and layout survive; the result is
+  loaded and validated before it replaces the original."
+  [global-opts env silo-name {:keys [path llm-wiki]}]
+  (when-not (re-matches #"[a-z0-9][a-z0-9-]*" silo-name)
+    (throw (ex-info (str "Silo name must be lowercase letters, digits, and"
+                         " hyphens: "
+                         silo-name)
+                    {:type :validation})))
+  (let [config-file (or (:config global-opts) (config/config-path env))
+        silo-key (keyword silo-name)
+        dir (fs/canonical (config/expand-home path env))
+        entry (cond-> {:path path} llm-wiki (assoc :llm-wiki true))
+        exists? (.isFile (io/file config-file))
+        text (if exists?
+               (config/add-silo-text (slurp config-file) silo-key entry)
+               (config/new-config-text {:silos {silo-key entry}}))
+        candidate (str config-file ".new")]
+    (when exists?
+      (when-let [other (overlapping-silo (load-validated-config global-opts env)
+                                         env
+                                         dir)]
+        (throw (ex-info (str "Directory " dir
+                             " overlaps silo " (name (:name other)))
+                        {:type :validation, :path dir}))))
+    (io/make-parents candidate)
+    (spit candidate text)
+    (let [cfg (try (-> (config/load-config {:path candidate, :env env})
+                       config/validate)
+                   (finally (io/delete-file candidate true)))
+          created (get (silo/all-silos cfg env) silo-key)]
+      (.mkdirs (io/file (:path created)))
+      ;; Written through the existing path, so a symlinked config stays
+      ;; one.
+      (spit config-file text)
+      (when llm-wiki
+        (.mkdirs (io/file (str (:root created) "/raw")))
+        (llm-wiki/scaffold {:config cfg, :silo created, :env env}))
+      {:exit (exit-codes :success),
+       :out (str "Created "
+                 (if llm-wiki "llm-wiki silo " "silo ")
+                 silo-name
+                 " at "
+                 dir
+                 "
+Updated "
+                 config-file)})))
+
+(def ^:private silo-usage
+  "Usage: denote silo list | path [NAME] | doctor | new NAME --path DIR [--llm-wiki]")
+
 (defn- handle-silo
   [global-opts {:keys [env]} args]
-  (let [cfg (load-validated-config global-opts env)
-        silos (silo/all-silos cfg env)
-        [subcommand silo-name] args]
-    (case subcommand
-      "list" {:exit (exit-codes :success),
-              :out (if (seq silos)
-                     (str/join "\n"
-                               (map (fn [[silo-key {:keys [path]}]]
-                                      (str (name silo-key) "\t" path))
-                                 (sort-by key silos)))
-                     "No silos configured. Run 'denote init'.")}
-      "path" (let [target (or (some-> silo-name
-                                      keyword)
-                              (:default-silo cfg))]
-               (if-let [path (silo/path-for cfg target env)]
-                 {:exit (exit-codes :success), :out path}
-                 (throw (ex-info (str "Unknown silo: "
-                                      (some-> target
-                                              name))
-                                 {:type :validation, :silos (keys silos)}))))
-      "doctor" (let [report (silo/doctor cfg env)
-                     problems (remove :ok? report)]
-                 (if (seq problems)
-                   {:exit (exit-codes :validation),
-                    :out (str/join "\n"
-                                   (map #(str (name (:name %))
-                                              ": " (:reason %)
-                                              " " (:path %))
-                                     problems))}
-                   {:exit (exit-codes :success),
-                    :out (str (count report) " silo(s) OK")}))
-      {:exit (exit-codes :usage),
-       :out "Usage: denote silo list|path [NAME]|doctor"})))
+  (let [{:keys [options arguments errors]} (tools-cli/parse-opts args
+                                                                 silo-options)
+        global-opts (merge-context-opts global-opts options)
+        [subcommand silo-name] arguments]
+    (cond errors {:exit (exit-codes :usage), :out (str/join "\n" errors)}
+          (= subcommand "new") (if (and silo-name (:path options))
+                                 (new-silo global-opts env silo-name options)
+                                 {:exit (exit-codes :usage), :out silo-usage})
+          :else (let [cfg (load-validated-config global-opts env)
+                      silos (silo/all-silos cfg env)]
+                  (case subcommand
+                    "list" {:exit (exit-codes :success),
+                            :out (if (seq silos)
+                                   (str/join
+                                     "\n"
+                                     (map (fn [[silo-key
+                                                {:keys [path llm-wiki]}]]
+                                            (str (name silo-key)
+                                                 "\t"
+                                                 path
+                                                 (when llm-wiki "\tllm-wiki")))
+                                       (sort-by key silos)))
+                                   "No silos configured. Run 'denote init'.")}
+                    "path" (let [target (or (some-> silo-name
+                                                    keyword)
+                                            (:default-silo cfg))]
+                             (if-let [path (silo/path-for cfg target env)]
+                               {:exit (exit-codes :success), :out path}
+                               (throw (ex-info (str "Unknown silo: "
+                                                    (some-> target
+                                                            name))
+                                               {:type :validation,
+                                                :silos (keys silos)}))))
+                    "doctor" (let [report (silo/doctor cfg env)
+                                   problems (remove :ok? report)]
+                               (if (seq problems)
+                                 {:exit (exit-codes :validation),
+                                  :out (str/join "\n"
+                                                 (map #(str (name (:name %))
+                                                            ": " (:reason %)
+                                                            " " (:path %))
+                                                   problems))}
+                                 {:exit (exit-codes :success),
+                                  :out (str (count report) " silo(s) OK")}))
+                    {:exit (exit-codes :usage), :out silo-usage})))))
 
 (defn- handle-config
   [global-opts {:keys [env]} args]

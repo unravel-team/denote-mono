@@ -95,7 +95,7 @@ llm-wiki ingest SOURCE... Distill file or URL sources into the LLM wiki;
                           (--fresh starts over)
 llm-wiki query QUESTION   Answer from the wiki (--save files it back)
 llm-wiki lint             Wiki health checks (--fix --deep)
-silo list|path [NAME]|doctor
+silo list|path [NAME]|doctor|new NAME --path DIR
 config show|path          Effective config (--json) / config file location
 doctor                    Health-check config, silos, tools, editor (--fix)
 completions bash|zsh|fish

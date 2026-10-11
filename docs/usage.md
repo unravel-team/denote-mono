@@ -129,6 +129,8 @@ cannot be reparented under itself or one of its descendants.
 denote silo list                  # name and path of every silo
 denote silo path [NAME]           # print one path (default silo if omitted)
 denote silo doctor                # check that the directories exist
+denote silo new NAME --path DIR   # add a silo to the config and create it
+                                  # (--llm-wiki makes it an LLM wiki)
 ```
 
 Silos are configured in `config.edn` — see [configuration](configuration.md)

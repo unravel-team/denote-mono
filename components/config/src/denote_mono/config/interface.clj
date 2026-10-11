@@ -23,4 +23,15 @@
   [plan]
   (core/init-apply! plan))
 
+(defn add-silo-text
+  "Text of config file TEXT with silo SILO-KEY (ENTRY) added to :silos;
+  comments and layout are preserved."
+  [text silo-key entry]
+  (core/add-silo-text text silo-key entry))
+
+(defn new-config-text
+  "Annotated text of a fresh config file holding the map ACTIVE."
+  [active]
+  (core/new-config-text active))
+
 (defn validate [config] (core/validate config))

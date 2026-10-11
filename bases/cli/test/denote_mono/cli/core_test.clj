@@ -1,6 +1,7 @@
 (ns denote-mono.cli.core-test
   (:require [clojure.data.json :as json]
             [clojure.edn :as edn]
+            [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [denote-mono.cli.core :as cli]
@@ -978,3 +979,48 @@
     (let [{:keys [exit out]} (run-cli "silo" "doctor")]
       (is (zero? exit))
       (is (str/includes? out "OK")))))
+
+(deftest silo-new
+  (testing "a plain silo is added to the config and created"
+    (let [dir (str (temp-dir "denote-cli-new") "/client")
+          {:keys [exit out]} (run-cli "silo" "new" "client" "--path" dir)]
+      (is (zero? exit) out)
+      (is (.isDirectory (io/file dir)))
+      (is (str/includes? (:out (run-cli "silo" "list")) "client\t"))
+      (is (= dir (:out (run-cli "silo" "path" "client"))))))
+  (testing "an llm-wiki silo gets wiki/, raw/, and its scaffold files"
+    (let [dir (str (temp-dir "denote-cli-new") "/acme")
+          {:keys [exit out]}
+            (run-cli "silo" "new" "acme" "--path" dir "--llm-wiki")]
+      (is (zero? exit) out)
+      (is (.isDirectory (io/file dir "raw")))
+      (is (.isFile (io/file dir "wiki" "index.md")))
+      (is (.isFile (io/file dir "wiki" "log.md")))
+      (is (str/includes? (:out (run-cli "silo" "list"))
+                         (str "acme\t" dir "/wiki\tllm-wiki")))
+      (is (zero? (:exit (run-cli "llm-wiki" "lint" "--silo" "acme"))))))
+  (testing "the rest of the config file is kept"
+    (is (= :notes (:default-silo (edn/read-string (slurp *config-path*))))))
+  (testing "a configured name is refused"
+    (let [{:keys [exit out]}
+            (run-cli "silo" "new" "work" "--path" (temp-dir "denote-cli-new"))]
+      (is (= 3 exit))
+      (is (str/includes? out "already configured"))))
+  (testing "a directory overlapping another silo is refused"
+    (let [before (slurp *config-path*)
+          {:keys [exit out]}
+            (run-cli "silo" "new" "inner" "--path" (str *notes-root* "/inner"))]
+      (is (= 3 exit))
+      (is (str/includes? out "overlaps silo notes"))
+      (is (= before (slurp *config-path*)))))
+  (testing "a bad name and a missing --path are refused"
+    (is (= 3 (:exit (run-cli "silo" "new" "Bad Name" "--path" (temp-dir "x")))))
+    (is (= 2 (:exit (run-cli "silo" "new" "nopath")))))
+  (testing "without a config file one is created"
+    (let [config (str (temp-dir "denote-cli-fresh") "/config.edn")
+          dir (temp-dir "denote-cli-new")
+          {:keys [exit]} (cli/run ["--config" config "silo" "new" "first"
+                                   "--path" dir]
+                                  *harness*)]
+      (is (zero? exit))
+      (is (= {:first {:path dir}} (:silos (edn/read-string (slurp config))))))))

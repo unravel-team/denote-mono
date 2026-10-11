@@ -1,5 +1,6 @@
 (ns denote-mono.config.interface-test
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.edn :as edn]
+            [clojure.test :refer [deftest is testing]]
             [denote-mono.config.interface :as config])
   (:import (java.nio.file Files)
            (java.nio.file.attribute FileAttribute)))
@@ -99,3 +100,41 @@
     (is (false? (get-in (config/merge-cli cfg
                                           {:filename {:sort-keywords? false}})
                         [:filename :sort-keywords?])))))
+
+(deftest add-silo-text-test
+  (testing "a multi-line :silos map gains an aligned line; the rest is kept"
+    (let [text (str ";; my config\n"
+                    "{:default-silo :notes\n"
+                      " :silos {:notes {:path \"~/notes\"} ; diary\n"
+                    "         :wiki {:path \"~/wiki\" :llm-wiki true}}\n"
+                      " :tools {:rg [\"rg\"]}}\n")
+          added
+            (config/add-silo-text text :acme {:path "~/acme", :llm-wiki true})]
+      (is (= (str ";; my config\n" "{:default-silo :notes\n"
+                  " :silos {:notes {:path \"~/notes\"} ; diary\n"
+                    "         :wiki {:path \"~/wiki\" :llm-wiki true}\n"
+                  "         :acme {:path \"~/acme\", :llm-wiki true}}\n"
+                    " :tools {:rg [\"rg\"]}}\n")
+             added))
+      (is (= {:path "~/acme", :llm-wiki true}
+             (get-in (edn/read-string added) [:silos :acme])))))
+  (testing "a one-line :silos map is extended in place"
+    (is (= "{:silos {:notes {:path \"/n\"} :work {:path \"/w\"}}}"
+           (config/add-silo-text "{:silos {:notes {:path \"/n\"}}}"
+                                 :work
+                                 {:path "/w"}))))
+  (testing "a config without :silos gains the map"
+    (is (= {:default-silo nil, :silos {:work {:path "/w"}}}
+           (edn/read-string
+             (config/add-silo-text "{:default-silo nil}" :work {:path "/w"})))))
+  (testing "an already configured silo is refused"
+    (is (thrown-with-msg? Exception
+                          #"already configured"
+                          (config/add-silo-text
+                            "{:silos {:work {:path \"/w\"}}}"
+                            :work
+                            {:path "/x"}))))
+  (testing "text that is not a map is refused"
+    (is (thrown-with-msg? Exception
+                          #"does not hold a map"
+                          (config/add-silo-text "[1 2]" :work {:path "/w"})))))
