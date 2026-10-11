@@ -392,6 +392,31 @@
       (is (not (contains? checks :missing-source)))
       (is (not (contains? checks :source-missing-on-disk))))))
 
+(deftest lint-hand-written-note-test
+  (let [context (make-context)
+        missing-source (fn []
+                         (->> (:problems (llm-wiki/lint context {}))
+                              (filter #(= :missing-source (:check %)))
+                              (map :path)))]
+    (llm-wiki/scaffold context)
+    (write-note! context
+                 {:id "20240101T000000",
+                  :sig "1",
+                  :title "Alpha",
+                  :keywords [],
+                  :body (str "Mine, see [Beta](denote:20240102T000000)."
+                             "\n\n## Sources\n\n- Written by hand.\n")})
+    (write-note! context
+                 {:id "20240102T000000",
+                  :sig "1=1",
+                  :title "Beta",
+                  :keywords [],
+                  :body (str "Written by hand, says the body of"
+                             " [Alpha](denote:20240101T000000).\n")})
+    (testing "a Sources section declaring the note hand-written needs no link"
+      (is (= 1 (count (missing-source))))
+      (is (str/includes? (first (missing-source)) "beta")))))
+
 (deftest lint-raw-source-test
   (let [context (make-context)]
     (llm-wiki/scaffold context)

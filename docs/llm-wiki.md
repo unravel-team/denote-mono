@@ -131,6 +131,17 @@ print the reply; `--interactive` opens a session instead, for a
 question that needs follow-ups. `query --save` files the printed answer
 as a note under the first note it cites.
 
+## Notes you write yourself
+
+`lint` expects every note to link a source. A note you wrote by hand
+has none, so say so in its Sources section and lint accepts it:
+
+```markdown
+## Sources
+
+- Written by hand.
+```
+
 ## A wiki per client or project
 
 Give every client, and every project you want to track on its own, a

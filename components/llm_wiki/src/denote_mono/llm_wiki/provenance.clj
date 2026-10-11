@@ -107,6 +107,14 @@
   [content]
   (source-link-targets (str/join "\n" (provenance-section-lines content))))
 
+(defn hand-written?
+  "True when the ## Sources section of CONTENT declares the note written
+  by hand with a `- Written by hand.` line: a note you authored yourself
+  has no ingested source to link."
+  [content]
+  (boolean (some #(re-find #"(?i)^\s*(?:[-*+]\s+)?written by hand\b" %)
+                 (provenance-section-lines content))))
+
 (defn sources-section
   "A \"## Sources\" markdown section linking source REFS from the note at
   silo-relative NOTE-PATH, nil when REFS is empty. Raw refs are linked
