@@ -5,6 +5,7 @@
             [denote-mono.filename.interface :as filename]
             [denote-mono.filesystem.interface :as fs]
             [denote-mono.llm-wiki.index :as index]
+            [denote-mono.llm-wiki.raw :as raw]
             [denote-mono.llm-wiki.scaffold :as scaffold]
             [denote-mono.llm-wiki.source :as source]
             [denote-mono.note.interface :as note]
@@ -76,36 +77,35 @@
       :source_paths {:type "array",
                      :items {:type "string"},
                      :description
-                     (str "Source URIs or absolute paths that this note"
-                          " distills; defaults to the sources of the"
+                     (str "Sources that this note distills, as raw/NAME"
+                          " paths or URIs; defaults to the sources of the"
                           " current operation.")}},
      :required ["title" "body"]}}})
 
 (def ^:private update-note-schema
   {:type "function",
-   :function {:name "update_note",
-              :description
-              (str
-                "Replace the body of an existing wiki note. Front matter is"
-                " preserved and existing source links are kept; the Sources"
-                  " section is maintained automatically. The body is markdown"
-                " without front matter. Link other notes as"
-                  " [title](denote:IDENTIFIER); never write placeholder"
-                " targets. Batch all changes to a note into one call instead"
-                  " of updating it repeatedly."),
-              :parameters
-              {:type "object",
-               :properties
-               {:path {:type "string",
-                       :description "Relative note path inside the wiki."},
-                :body {:type "string",
-                       :description "New markdown body without front matter."},
-                :add_source_paths
-                {:type "array",
-                 :items {:type "string"},
-                 :description
-                 "Source URIs or absolute paths of additional raw sources."}},
-               :required ["path" "body"]}}})
+   :function
+   {:name "update_note",
+    :description
+    (str "Replace the body of an existing wiki note. Front matter is"
+         " preserved and existing source links are kept; the Sources"
+           " section is maintained automatically. The body is markdown"
+         " without front matter. Link other notes as"
+           " [title](denote:IDENTIFIER); never write placeholder"
+         " targets. Batch all changes to a note into one call instead"
+           " of updating it repeatedly."),
+    :parameters
+    {:type "object",
+     :properties
+     {:path {:type "string",
+             :description "Relative note path inside the wiki."},
+      :body {:type "string",
+             :description "New markdown body without front matter."},
+      :add_source_paths {:type "array",
+                         :items {:type "string"},
+                         :description
+                         "Additional sources, as raw/NAME paths or URIs."}},
+     :required ["path" "body"]}}})
 
 (defn tool-schemas
   "OpenAI function-tool schemas for MODE :query (read-only) or :ingest."
@@ -146,31 +146,50 @@
 (defn- absolute-path? [path] (.isAbsolute (java.io.File. ^String path)))
 
 (defn normalize-source-ref
-  "Normalize an already persisted source ref. URLs stay unchanged. Absolute
-  file: URIs and absolute local paths become persisted file: URIs. Relative
-  file refs are ignored because OKF imports must resolve bundled citations
-  before writing llm-wiki provenance."
+  "Normalize an already persisted source ref. A link into raw/ becomes its
+  raw ref (`raw/NAME`). URLs and denote: links stay unchanged. Absolute
+  file: URIs and absolute local paths become persisted file: URIs. Other
+  relative file refs are ignored because OKF imports must resolve bundled
+  citations before writing llm-wiki provenance."
   [ref]
   (when-let [ref (nonblank-source-ref ref)]
-    (if (source/url? ref)
-      ref
-      (let [path (source/file-uri-path ref)]
-        (when (absolute-path? path)
-          (if (str/starts-with? ref "file:") ref (str "file:" path)))))))
+    (cond (or (source/url? ref) (str/starts-with? ref "denote:")) ref
+          (raw/link-ref ref) (raw/link-ref ref)
+          :else
+            (let [path (source/file-uri-path ref)]
+              (when (absolute-path? path)
+                (if (str/starts-with? ref "file:") ref (str "file:" path)))))))
+
+(defn- existing-raw-ref
+  [context ref]
+  (let [path (raw/ref->path context ref)]
+    (or (when (fs/exists? path) (raw/path->ref context path))
+        (throw (ex-info (str "No such raw source: " ref)
+                        {:type :validation, :source ref})))))
 
 (defn- canonical-source-ref
-  "Normalize a newly supplied tool source ref to a persisted URI."
-  [ref]
+  "Normalize a newly supplied tool source ref to a persisted one. ALIASES
+  maps the origin of each source being ingested to its raw ref, so naming
+  a source by where it came from still links its preserved copy."
+  [context aliases ref]
   (when-let [ref (nonblank-source-ref ref)]
-    (if (source/url? ref)
-      ref
-      (let [path (source/file-uri-path ref)]
-        (when-not (.isAbsolute (java.io.File. ^String path))
-          (throw (ex-info (str "Source path must be absolute or a URI: " ref)
-                          {:type :validation, :source ref})))
-        (source/file-uri ref)))))
+    (or (get aliases ref)
+        (cond (source/url? ref) ref
+              (raw/link-ref ref) (existing-raw-ref context (raw/link-ref ref))
+              :else (let [path (source/file-uri-path ref)]
+                      (when-not (absolute-path? path)
+                        (throw (ex-info
+                                 (str "Source must be a raw/ path or a URI: "
+                                      ref)
+                                 {:type :validation, :source ref})))
+                      (let [uri (source/file-uri ref)]
+                        (or (get aliases uri)
+                            (raw/path->ref context (source/file-uri-path uri))
+                            uri)))))))
 
-(defn- source-label [uri] (source/display-name uri))
+(defn- source-label
+  [uri]
+  (if (str/starts-with? uri "denote:") (subs uri 7) (source/display-name uri)))
 
 ;; Built with re-pattern so the source never contains a literal org-style
 ;; file link opener, which tagref would try to validate as a reference.
@@ -178,10 +197,11 @@
   (re-pattern (str "\\[\\[file" ":([^\\]]+)\\]")))
 
 (def ^:private md-source-link-pattern
-  #"\[[^\]]*\]\((file:[^)]+|https?://[^)]+)\)")
+  #"\[[^\]]*\]\((file:[^)]+|https?://[^)]+|denote:[^)]+|(?:\.\./)+raw/[^)]+)\)")
 
 (defn source-link-targets
-  "All file:/http:/https: source link targets in CONTENT."
+  "All source link targets in CONTENT: links into raw/, file:/http:/https:
+  URIs, and the denote: links a saved answer cites."
   [content]
   (concat (map second (re-seq md-source-link-pattern content))
           (map #(str "file:" (second %))
@@ -221,14 +241,21 @@
   (remove nil? (map normalize-source-ref (provenance-link-targets content))))
 
 (defn sources-section
-  "A \"## Sources\" markdown section linking source REFS, nil when REFS is
-  empty."
-  [refs]
+  "A \"## Sources\" markdown section linking source REFS from the note at
+  silo-relative NOTE-PATH, nil when REFS is empty. Raw refs are linked
+  relative to the note, so the wiki can move between machines."
+  [note-path refs]
   (let [uris (remove nil? (map normalize-source-ref refs))]
     (when (seq uris)
       (apply str
         "\n\n## Sources\n\n"
-        (map (fn [uri] (str "- [" (source-label uri) "](" uri ")\n")) uris)))))
+        (map (fn [uri]
+               (str "- ["
+                    (source-label uri)
+                    "]("
+                    (if (raw/link-ref uri) (raw/note-link note-path uri) uri)
+                    ")\n"))
+          uris)))))
 
 (defn silo-sequences
   "All valid sequences among the silo's notes."
@@ -290,13 +317,15 @@
                     (sequence/next-child sequences parent_sequence scheme)
                     (sequence/next-parent sequences scheme))
         raw-sources (or (not-empty source_paths) (:default-sources @state))
-        sources (mapv canonical-source-ref raw-sources)
+        sources (mapv #(canonical-source-ref context (:source-aliases @state) %)
+                  raw-sources)
         plan (note/plan-new {:title title,
                              :keywords (normalize-keywords keywords),
                              :signature signature,
                              :type :markdown-yaml,
+                             ;; New notes sit at the silo root.
                              :template (str (str/trim body)
-                                            (sources-section sources))}
+                                            (sources-section "" sources))}
                             context
                             {})
         created (note/create plan {})
@@ -321,10 +350,13 @@
           new-source-refs (set (provenance-source-refs new-body))
           kept (remove new-source-refs (provenance-source-refs old))
           sources (vec (distinct (concat kept
-                                         (keep canonical-source-ref
+                                         (keep #(canonical-source-ref
+                                                  context
+                                                  (:source-aliases @state)
+                                                  %)
                                                add_source_paths))))
-          content (str front "\n" new-body (sources-section sources))
-          relative (relative-to root abs)]
+          relative (relative-to root abs)
+          content (str front "\n" new-body (sources-section relative sources))]
       (fs/write-text
         abs
         (if (str/ends-with? content "\n") content (str content "\n")))
@@ -333,8 +365,9 @@
 
 (defn make-execute-tool
   "Executor over the silo in CONTEXT. STATE is an atom
-  {:created [] :updated [] :default-sources []}; :created/:updated collect
-  silo-relative paths."
+  {:created [] :updated [] :default-sources [] :source-aliases {}};
+  :created/:updated collect silo-relative paths, :source-aliases maps the
+  origin of a source being ingested to its raw ref."
   [context state]
   (fn [tool-name args]
     (case tool-name

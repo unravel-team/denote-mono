@@ -117,7 +117,9 @@ Selection order for a command:
   4. :default-silo from the config
 
 llm-wiki commands resolve the same way, but only among silos flagged
-:llm-wiki true, falling back to :default-llm-wiki-silo.
+:llm-wiki true, falling back to :default-llm-wiki-silo. Such a silo's
+:path holds two folders: wiki/ for the notes and raw/ for a copy of
+every ingested source.
 
   denote silo list          name and path of every silo
   denote silo path [NAME]   print one path (default silo if omitted)
@@ -976,6 +978,21 @@ Batch mutations print their plan and require --yes."})
     (println message)
     (flush)))
 
+(defn- reject-flat-llm-wiki!
+  "An llm-wiki silo keeps its notes in wiki/ beside raw/. A root still in
+  the older flat layout would otherwise pass for an empty wiki and grow a
+  second one."
+  [{:keys [root path], :as silo}]
+  (when (and (not (fs/directory? path))
+             (some #(fs/exists? (str root "/" %)) ["index.md" "log.md"]))
+    (throw (ex-info (str "LLM wiki at "
+                         root
+                         " uses the old flat layout; move its notes,"
+                         " index.md, log.md, and wiki-schema.md into "
+                         path)
+                    {:type :validation, :path root})))
+  silo)
+
 (defn- make-llm-wiki-context
   "Like make-context but resolved against llm-wiki silos only. Agentic
   operations narrate their progress to stderr whenever a human can see it:
@@ -984,10 +1001,11 @@ Batch mutations print their plan and require --yes."})
   [global-opts {:keys [env cwd tty? stderr-tty?]}]
   (let [cfg (load-validated-config global-opts env)]
     {:config cfg,
-     :silo (silo/resolve-llm-wiki-silo cfg
-                                       (select-keys global-opts [:silo :root])
-                                       cwd
-                                       env),
+     :silo (reject-flat-llm-wiki! (silo/resolve-llm-wiki-silo
+                                    cfg
+                                    (select-keys global-opts [:silo :root])
+                                    cwd
+                                    env)),
      :env env,
      :cwd cwd,
      :tty? tty?,

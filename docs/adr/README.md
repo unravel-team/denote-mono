@@ -17,3 +17,4 @@
 * [Dispatch first-run commands before configuration loading](0015-dispatch-first-run-commands-before-configuration-loading.md)
 * [Signal remediation hints as ex-data and render them in the CLI](0016-signal-remediation-hints-as-ex-data-and-render-them-in-the-cli.md)
 * [Structure user docs as a README index over self-contained guides](0017-structure-user-docs-as-a-readme-index-over-self-contained-guides.md)
+* [Split an LLM wiki into raw and wiki folders](0018-split-an-llm-wiki-into-raw-and-wiki-folders.md)

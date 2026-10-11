@@ -108,7 +108,9 @@
     {:config-path (or path (config-path env)),
      :config-text (render-config-text active),
      :dirs (mapv #(expand-home % env)
-             (cond-> [silo-path] llm-wiki-path (conj llm-wiki-path)))}))
+             (cond-> [silo-path]
+               llm-wiki-path (conj (str llm-wiki-path "/wiki")
+                                   (str llm-wiki-path "/raw"))))}))
 
 (defn init-apply!
   "Apply an init PLAN: create the silo directories (mkdir -p semantics)

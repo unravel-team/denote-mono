@@ -2,7 +2,7 @@
 
 Date: 2026-07-09
 
-[<- Prev](0016-signal-remediation-hints-as-ex-data-and-render-them-in-the-cli.md)
+[<- Prev](0016-signal-remediation-hints-as-ex-data-and-render-them-in-the-cli.md) | [Next ->](0018-split-an-llm-wiki-into-raw-and-wiki-folders.md)
 
 ## Status
 

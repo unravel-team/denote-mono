@@ -29,7 +29,11 @@
                                        :wiki {:path wiki, :llm-wiki true}}}
                               {})]
     (is (false? (get-in silos [:notes :llm-wiki])))
-    (is (true? (get-in silos [:wiki :llm-wiki])))))
+    (is (true? (get-in silos [:wiki :llm-wiki])))
+    (testing "an llm-wiki silo keeps its notes in wiki/ under its root"
+      (is (= wiki (get-in silos [:wiki :root])))
+      (is (= (str wiki "/wiki") (get-in silos [:wiki :path])))
+      (is (nil? (get-in silos [:notes :root]))))))
 
 (deftest path-for-test
   (let [notes (temp-dir)
@@ -100,11 +104,16 @@
       (let [resolved (silo/resolve-llm-wiki-silo config {:root wiki2} nil {})]
         (is (nil? (:name resolved)))
         (is (true? (:llm-wiki resolved)))
-        (is (= (fs/canonical wiki2) (:path resolved)))))
+        (is (= (fs/canonical wiki2) (:root resolved)))
+        (is (= (str (fs/canonical wiki2) "/wiki") (:path resolved)))))
     (testing "cwd inside a flagged silo selects it"
       (is (= :wiki2
              (:name
                (silo/resolve-llm-wiki-silo config {} (str wiki2 "/sub") {})))))
+    (testing "cwd in the raw directory of a flagged silo selects it"
+      (is (= :wiki2
+             (:name
+               (silo/resolve-llm-wiki-silo config {} (str wiki2 "/raw") {})))))
     (testing "cwd inside a non-flagged silo falls through to the default"
       (is (= :wiki
              (:name

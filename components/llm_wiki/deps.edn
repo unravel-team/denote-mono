@@ -9,5 +9,6 @@
         denote-mono/llm {:local/root "../llm"}
         denote-mono/note {:local/root "../note"}
         denote-mono/process {:local/root "../process"}
+        denote-mono/rename {:local/root "../rename"}
         denote-mono/search {:local/root "../search"}
         denote-mono/sequence {:local/root "../sequence"}}}

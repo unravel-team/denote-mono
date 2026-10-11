@@ -786,7 +786,9 @@
                                      "--llm-wiki-path" wiki-dir]
                                     *harness*)]
         (is (zero? exit))
-        (is (.isDirectory (java.io.File. ^String wiki-dir)))
+        (testing "with its wiki/ and raw/ directories created"
+          (is (.isDirectory (java.io.File. (str wiki-dir "/wiki"))))
+          (is (.isDirectory (java.io.File. (str wiki-dir "/raw")))))
         (let [written (edn/read-string (slurp config-path))]
           (is (true? (get-in written [:silos :wiki :llm-wiki])))
           (is (= wiki-dir (get-in written [:silos :wiki :path])))
@@ -935,6 +937,7 @@
   (testing "an llm-wiki silo without its API key env warns without failing"
     (let [wiki (temp-dir "denote-cli-doctor-wiki")
           config-path (str (temp-dir "denote-cli-doctor-llm") "/config.edn")]
+      (.mkdirs (java.io.File. (str wiki "/wiki")))
       (spit config-path
             (pr-str {:default-silo :notes,
                      :default-llm-wiki-silo :wiki,

@@ -330,6 +330,9 @@
        :uri source-url,
        :display-name (display-name source-url),
        :content content,
+       ;; The fetched bytes, kept so the original can be preserved.
+       :body (:body response),
+       :content-type (:content-type response),
        :fingerprint (response-fingerprint content response)})))
 
 (defn prepare-source

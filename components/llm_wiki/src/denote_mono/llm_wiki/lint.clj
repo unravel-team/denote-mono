@@ -5,6 +5,7 @@
             [denote-mono.filename.interface :as filename]
             [denote-mono.filesystem.interface :as fs]
             [denote-mono.llm-wiki.index :as index]
+            [denote-mono.llm-wiki.raw :as raw]
             [denote-mono.llm-wiki.scaffold :as scaffold]
             [denote-mono.llm-wiki.source :as source]
             [denote-mono.llm-wiki.tools :as tools]
@@ -42,21 +43,26 @@
              relative-path
              (str "links to missing note denote:" id))))
 
+(defn- source-on-disk?
+  "False only for a raw or file: source REF whose file is gone."
+  [context ref]
+  (cond (raw/link-ref ref) (fs/exists? (raw/ref->path context ref))
+        (str/starts-with? ref "file:") (fs/exists? (source/file-uri-path ref))
+        :else true))
+
 (defn- source-problems
-  [notes texts]
+  [context notes texts]
   (mapcat (fn [{:keys [path relative-path]}]
             (when-let [text (texts path)]
               (let [targets (tools/provenance-link-targets text)]
                 (if (empty? targets)
                   [(problem :missing-source relative-path "no source link")]
                   (for [target targets
-                        :let [uri (tools/normalize-source-ref target)]
-                        :when (and (str/starts-with? uri "file:")
-                                   (not (fs/exists? (source/file-uri-path
-                                                      uri))))]
+                        :let [ref (tools/normalize-source-ref target)]
+                        :when (and ref (not (source-on-disk? context ref)))]
                     (problem :source-missing-on-disk
                              relative-path
-                             (str "source not on disk: " uri)))))))
+                             (str "source not on disk: " ref)))))))
     notes))
 
 (def ^:private md-link-pattern #"\[[^\]]*\]\(([^)]+)\)")
@@ -64,12 +70,13 @@
 (defn- allowed-link-target?
   [target]
   (let [target (str/trim target)]
-    (some #(str/starts-with? target %)
-          ["denote:" "file:" "http://" "https://" "mailto:" "#"])))
+    (or (re-find #"^(?:\.\./)+raw/" target)
+        (some #(str/starts-with? target %)
+              ["denote:" "file:" "http://" "https://" "mailto:" "#"]))))
 
 (defn- suspicious-link-problems
-  "Markdown links whose target is neither a denote: link, a file: link,
-  nor a URL — placeholders the model invented, typically."
+  "Markdown links whose target is neither a denote: link, a raw/ or file:
+  link, nor a URL — placeholders the model invented, typically."
   [notes texts]
   (for [{:keys [path relative-path]} notes
         :let [text (texts path)]
@@ -78,7 +85,7 @@
         :when (not (allowed-link-target? target))]
     (problem :suspicious-link
              relative-path
-             (str "link target is neither denote:, file:, nor a URL: "
+             (str "link target is neither denote:, raw/, file:, nor a URL: "
                   target))))
 
 (defn- orphan-problems
@@ -166,7 +173,7 @@
         problems (vec (sort-by (juxt :check :path)
                                (concat (non-denote-file-problems root config)
                                        (broken-link-problems notes texts ids)
-                                       (source-problems notes texts)
+                                       (source-problems context notes texts)
                                        (suspicious-link-problems notes texts)
                                        (orphan-problems notes texts)
                                        (sequence-problems notes scheme)

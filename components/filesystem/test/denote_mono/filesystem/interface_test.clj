@@ -82,6 +82,23 @@
         (fs/write-text src "again")
         (is (thrown? Exception (fs/rename-file src dest {})))))))
 
+(deftest copy-and-write-bytes-test
+  (let [src (str *root* "/20240104T000000--four.org")
+        dest (str *root* "/copies/deep/four.org")]
+    (fs/write-bytes src (.getBytes "four" "UTF-8"))
+    (.setLastModified (io/file src) 1700000000000)
+    (fs/copy-file src dest)
+    (testing "the copy has the same bytes and modification time"
+      (is (= "four" (fs/read-text dest)))
+      (is (= 1700000000000 (.lastModified (io/file dest)))))
+    (testing "the source is left in place" (is (= "four" (fs/read-text src))))
+    (testing "copy refuses an existing destination"
+      (is (thrown? Exception (fs/copy-file src dest))))
+    (testing "delete-file removes a file and tolerates a missing one"
+      (fs/delete-file dest)
+      (is (not (.exists (io/file dest))))
+      (fs/delete-file dest))))
+
 (deftest canonical-and-inside-root-test
   (is (fs/inside-root? *root* (str *root* "/sub/nested.org")))
   (is (not (fs/inside-root? *root* (str *root* "/../escape.org"))))

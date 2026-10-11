@@ -18,9 +18,11 @@
 
 (defn- make-context
   []
-  (let [dir (temp-dir)]
+  (let [root (temp-dir)
+        dir (str root "/wiki")]
+    (.mkdirs (File. dir))
     {:config (config/default-config),
-     :silo {:name :wiki, :path dir, :llm-wiki true},
+     :silo {:name :wiki, :root root, :path dir, :llm-wiki true},
      ;; A dummy key so resolve-provider passes; tests stub
      ;; router/completion.
      :env {"OPENROUTER_API_KEY" "test-key"}}))
@@ -28,6 +30,18 @@
 (defn- wiki-path
   [context relative]
   (str (get-in context [:silo :path]) "/" relative))
+
+(defn- raw-files
+  "Names of the preserved sources under raw/, sidecars excluded."
+  [context]
+  (->> (.list (File. (str (get-in context [:silo :root]) "/raw")))
+       (remove #(str/ends-with? % ".meta.edn"))
+       sort
+       vec))
+
+(defn- raw-path
+  [context name]
+  (str (get-in context [:silo :root]) "/raw/" name))
 
 (defn- write-note!
   "Write a markdown-yaml Denote note with exact front matter, returning
@@ -112,14 +126,18 @@
 (defn- no-llm [] (fn [& _] (throw (ex-info "LLM must not be called" {}))))
 
 (defn- fake-source-record
-  [{:keys [input kind uri display-name content path fingerprint]}]
+  [{:keys [input kind uri display-name content path fingerprint body
+           content-type]}]
   (cond-> {:input input,
            :kind kind,
            :uri uri,
            :display-name display-name,
            :content content,
            :fingerprint (merge {:sha256 (source/sha256 content)} fingerprint)}
-    path (assoc :path path)))
+    path (assoc :path path)
+    body (assoc :body
+           body :content-type
+           content-type)))
 
 (defn- fake-url-source
   [url content]
@@ -128,6 +146,8 @@
                        :uri url,
                        :display-name "article",
                        :content content,
+                       :body (.getBytes (str "<p>" content "</p>") "UTF-8"),
+                       :content-type "text/html; charset=utf-8",
                        :fingerprint {:etag "\"v1\"",
                                      :last-modified
                                      "Tue, 18 Jun 2024 10:00:00 GMT",
@@ -276,6 +296,55 @@
                              :source_paths [url]})]
         (is (str/includes? (fs/read-text (wiki-path context (:path result)))
                            (str "(" url ")")))))))
+
+(deftest execute-tool-raw-sources-test
+  (let [context (make-context)
+        origin "https://example.com/article"
+        _ (fs/write-text (raw-path context "20240101T000000--article.html") "x")
+        _ (fs/write-text (raw-path context "20240102T000000--paper.pdf") "y")
+        state (atom {:created [],
+                     :updated [],
+                     :default-sources ["raw/20240101T000000--article.html"],
+                     :source-aliases {origin
+                                      "raw/20240101T000000--article.html"}})
+        execute (llm-wiki/make-execute-tool context state)
+        note (fn [result] (fs/read-text (wiki-path context (:path result))))]
+    (testing "default raw sources are linked relative to the note"
+      (is
+        (str/includes?
+          (note (execute "create_note" {:title "One", :body "One."}))
+          "- [20240101T000000--article.html](../raw/20240101T000000--article.html)\n")))
+    (testing "naming an ingested source by its origin links its raw copy"
+      (let [content (note (execute "create_note"
+                                   {:title "Two",
+                                    :body "Two.",
+                                    :source_paths [origin]}))]
+        (is (str/includes? content "(../raw/20240101T000000--article.html)"))
+        (is (not (str/includes? content origin)))))
+    (testing "an absolute path inside raw/ becomes a relative link"
+      (is (str/includes?
+            (note (execute "create_note"
+                           {:title "Three",
+                            :body "Three.",
+                            :source_paths
+                            [(raw-path context "20240102T000000--paper.pdf")]}))
+            "(../raw/20240102T000000--paper.pdf)")))
+    (testing "update keeps raw links and adds new ones"
+      (let [{:keys [path]} (execute "create_note" {:title "Four", :body "Old."})
+            _ (execute "update_note"
+                       {:path path,
+                        :body "New.",
+                        :add_source_paths ["raw/20240102T000000--paper.pdf"]})
+            content (fs/read-text (wiki-path context path))]
+        (is (str/includes? content "New."))
+        (is (str/includes? content "(../raw/20240101T000000--article.html)"))
+        (is (str/includes? content "(../raw/20240102T000000--paper.pdf)"))))
+    (testing "a raw path that does not exist or escapes raw/ is refused"
+      (doseq [bad ["raw/missing.txt" "raw/../wiki/index.md"]]
+        (is (thrown? clojure.lang.ExceptionInfo
+                     (execute
+                       "create_note"
+                       {:title "Bad", :body "Bad.", :source_paths [bad]})))))))
 
 (deftest execute-tool-string-keywords-test
   (testing "keywords sent as one string are split, not char-exploded"
@@ -537,6 +606,33 @@
       (is (not (contains? checks :missing-source)))
       (is (not (contains? checks :source-missing-on-disk))))))
 
+(deftest lint-raw-source-test
+  (let [context (make-context)]
+    (llm-wiki/scaffold context)
+    (fs/write-text (raw-path context "20240101T000000--kept.txt") "kept")
+    (write-note! context
+                 {:id "20240101T000000",
+                  :sig "1",
+                  :title "Alpha",
+                  :keywords [],
+                  :body (str "Alpha cites [Beta](denote:20240102T000000)."
+                             "\n\n## Sources\n\n"
+                             "- [kept](../raw/20240101T000000--kept.txt)\n")})
+    (write-note! context
+                 {:id "20240102T000000",
+                  :sig "1=1",
+                  :title "Beta",
+                  :keywords [],
+                  :body (str "Beta cites [Alpha](denote:20240101T000000)."
+                             "\n\n## Sources\n\n"
+                             "- [gone](../raw/20240102T000000--gone.txt)\n")})
+    (llm-wiki/regenerate-index context)
+    (let [problems (:problems (llm-wiki/lint context {}))]
+      (testing "only the raw source missing from disk is a problem"
+        (is (= [[:source-missing-on-disk "20240102T000000==1=1--beta.md"
+                 "source not on disk: raw/20240102T000000--gone.txt"]]
+               (mapv (juxt :check :path :detail) problems)))))))
+
 (deftest lint-fix-test
   (let [context (clean-wiki-context)]
     (fs/write-text (wiki-path context "index.md") "stale")
@@ -569,10 +665,27 @@
     (is (= 1 (count (:created result))))
     (testing "source is untouched"
       (is (= "Raw source text about alpha." (slurp source))))
-    (testing "the created note links back to the source"
-      (is (str/includes? (fs/read-text (wiki-path context
-                                                  (first (:created result))))
-                         (str "(file:" (fs/canonical source) ")"))))
+    (testing "the source is preserved under raw/, named as denote rename would"
+      (let [[copy :as copies] (raw-files context)]
+        (is (= 1 (count copies)))
+        (is (re-matches #"\d{8}T\d{6}--notes\.txt" copy))
+        (is (= "Raw source text about alpha." (slurp (raw-path context copy))))
+        (testing "with a sidecar recording where it came from"
+          (let [meta (read-string (slurp (raw-path context
+                                                   (str copy ".meta.edn"))))]
+            (is (= (str "file:" (fs/canonical source)) (:origin meta)))
+            (is (= :text-file (:kind meta)))
+            (is (= (source/sha256 "Raw source text about alpha.")
+                   (:source-hash meta)))))
+        (testing "the created note links the copy relative to itself"
+          (is (str/includes? (fs/read-text
+                               (wiki-path context (first (:created result))))
+                             (str "(../raw/" copy ")"))))
+        (testing "the log records the copy beside the origin"
+          (let [log (fs/read-text (wiki-path context "log.md"))]
+            (is (str/includes? log
+                               (str "- source: file:" (fs/canonical source))))
+            (is (str/includes? log (str "- raw: raw/" copy "\n")))))))
     (testing "the prompt carries source text and schema conventions"
       (let [prompt (first-prompt requests)]
         (is (str/includes? prompt "Raw source text"))
@@ -680,14 +793,18 @@
     (is (= :done (:stopped result)))
     (testing "prompt identifies URL source metadata and extracted text"
       (let [prompt (first-prompt requests)]
-        (is (str/includes? prompt (str "Source: " url)))
+        (is (re-find #"Source: raw/\d{8}T\d{6}--article\.html\n" prompt))
+        (is (str/includes? prompt (str "Origin: " url)))
         (is (str/includes? prompt "Source type: url"))
         (is (str/includes? prompt "Extracted text:"))
         (is (str/includes? prompt "Fetched URL text"))))
-    (testing "created note links to the URL source"
-      (is (str/includes? (fs/read-text (wiki-path context
-                                                  (first (:created result))))
-                         (str "(" url ")"))))
+    (testing "the fetched body is preserved and linked from the created note"
+      (let [[copy] (raw-files context)]
+        (is (= "<p>Fetched URL text about alpha.</p>"
+               (slurp (raw-path context copy))))
+        (is (str/includes? (fs/read-text (wiki-path context
+                                                    (first (:created result))))
+                           (str "(../raw/" copy ")")))))
     (testing "log and history use URL source identity and hash metadata"
       (let [log (fs/read-text (wiki-path context "log.md"))
             history (llm-wiki/ingest-history context url)]
@@ -708,6 +825,7 @@
 (deftest ingest-pdf-source-test
   (let [context (make-context)
         pdf (str (temp-dir) "/paper.pdf")
+        _ (spit pdf "%PDF-1.7 original bytes")
         content "Extracted PDF text about alpha."
         prepared (fake-pdf-source pdf content)
         requests (atom [])
@@ -729,14 +847,17 @@
     (is (= :done (:stopped result)))
     (testing "prompt identifies PDF source metadata and extracted text"
       (let [prompt (first-prompt requests)]
-        (is (str/includes? prompt (str "Source: " (:uri prepared))))
+        (is (re-find #"Source: raw/\d{8}T\d{6}--paper\.pdf\n" prompt))
+        (is (str/includes? prompt (str "Origin: " (:uri prepared))))
         (is (str/includes? prompt "Source type: pdf-file"))
         (is (str/includes? prompt "Extracted text:"))
         (is (str/includes? prompt content))))
-    (testing "created note links to the PDF source URI"
-      (is (str/includes? (fs/read-text (wiki-path context
-                                                  (first (:created result))))
-                         (str "(" (:uri prepared) ")"))))
+    (testing "the original PDF, not its extracted text, is preserved"
+      (let [[copy] (raw-files context)]
+        (is (= "%PDF-1.7 original bytes" (slurp (raw-path context copy))))
+        (is (str/includes? (fs/read-text (wiki-path context
+                                                    (first (:created result))))
+                           (str "(../raw/" copy ")")))))
     (testing
       "log and history use PDF source identity, extracted text hash, and mtime"
       (let [log (fs/read-text (wiki-path context "log.md"))
@@ -770,6 +891,54 @@
                           :details [(str "source: " url) "source-kind: url"
                                     "source-hash: abc123" "status: complete"]})
     (is (= "abc123" (:source-hash (llm-wiki/ingest-history context url))))))
+
+(deftest ingest-raw-copy-test
+  (let [one-note (fn []
+                   (scripted
+                     [(step "make a" "create_note" {:title "A", :body "A."})
+                      (step "done" "finish" {})
+                      (cot "final_text" "r" "Done.")]))
+        ingest! (fn [context source opts]
+                  (with-redefs [router/completion (one-note)]
+                    (llm-wiki/ingest context
+                                     source
+                                     (merge {:date "2026-06-12"} opts))))]
+    (testing "a Denote-named source keeps its name and its content"
+      (let [context (make-context)
+            name "20240102T030405==7=1--field-notes__work.md"
+            source (str (temp-dir) "/" name)
+            content "---\ntitle: Field notes\n---\n\nBody.\n"]
+        (spit source content)
+        (ingest! context source {})
+        (is (= [name] (raw-files context)))
+        (is (= content (slurp (raw-path context name))))
+        (testing "an unchanged source re-ingested with --fresh reuses the copy"
+          (let [before (.lastModified (File. ^String (raw-path context name)))]
+            (ingest! context source {:fresh? true})
+            (is (= [name] (raw-files context)))
+            (is (= before
+                   (.lastModified (File. ^String (raw-path context name)))))))
+        (testing "a changed source replaces its own copy"
+          (spit source (str content "More.\n"))
+          (ingest! context source {})
+          (is (= [name] (raw-files context)))
+          (is (= (str content "More.\n") (slurp (raw-path context name)))))
+        (testing "a different source that would take the same name is refused"
+          (let [other (str (temp-dir) "/" name)]
+            (spit other "Unrelated.")
+            (is (thrown-with-msg? clojure.lang.ExceptionInfo
+                                  #"already preserved"
+                                  (ingest! context other {})))
+            (is (= (str content "More.\n") (slurp (raw-path context name))))))))
+    (testing "a source already inside raw/ is used in place"
+      (let [context (make-context)
+            source (raw-path context "dropped.txt")]
+        (fs/write-text source "Dropped in by hand.")
+        (let [result (ingest! context source {})]
+          (is (= ["dropped.txt"] (raw-files context)))
+          (is (str/includes? (fs/read-text
+                               (wiki-path context (first (:created result))))
+                             "(../raw/dropped.txt)")))))))
 
 (deftest ingest-dedupes-log-test
   (testing "repeated updates of one note collapse to one log line"
@@ -937,12 +1106,10 @@
         (is (str/includes? saved "==1=2--what-is-alpha__answer"))
         (let [content (fs/read-text (wiki-path context saved))]
           (is (str/includes? content answer))
-          (testing "sources point at the cited wiki page"
+          (testing "sources cite the wiki page as a denote: link"
             (is (str/includes?
                   content
-                  (str "(file:"
-                       (wiki-path context "20240101T000000==1--alpha__ml.md")
-                       ")")))))
+                  "## Sources\n\n- [alpha](denote:20240101T000000)\n"))))
         (is (str/includes? (fs/read-text (wiki-path context "log.md"))
                            "## [2026-06-11] query | What is alpha?"))))))
 

@@ -45,6 +45,11 @@ provider map:
        :timeout-ms 300000}}
 ```
 
+An LLM wiki's `:path` is the folder holding its two halves: the notes
+in `wiki/` and a copy of every ingested source in `raw/`. `denote init
+--llm-wiki-path` creates both, and `denote silo path wiki` prints the
+notes folder.
+
 Everything else has sensible defaults: filename component order, keyword
 sorting, default file type, exclusion regexes, front-matter behavior,
 sequence scheme, and external tool argv vectors. Run `denote config

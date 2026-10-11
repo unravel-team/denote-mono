@@ -3,7 +3,14 @@
   and collision-safe renames. Hides Java NIO details from higher layers."
   (:require [clojure.string :as str])
   (:import (java.io File)
-           (java.nio.file Files LinkOption Path Paths StandardCopyOption)
+           (java.nio.file CopyOption
+                          Files
+                          LinkOption
+                          OpenOption
+                          Path
+                          Paths
+                          StandardCopyOption)
+           (java.nio.file.attribute FileAttribute)
            (java.time Instant)))
 
 (defn- to-path ^Path [s] (Paths/get ^String s (make-array String 0)))
@@ -114,6 +121,38 @@
     (when-let [parent (.getParentFile f)] (.mkdirs parent))
     (spit f content :encoding "UTF-8")))
 
+(defn write-bytes
+  [path ^bytes content]
+  (let [f (File. ^String path)]
+    (when-let [parent (.getParentFile f)] (.mkdirs parent))
+    (Files/write (.toPath f)
+                 content
+                 ^"[Ljava.nio.file.OpenOption;" (make-array OpenOption 0))
+    path))
+
+(defn copy-file
+  "Copy SOURCE to DEST byte-for-byte, keeping its modification time and
+  creating DEST's parent directories. Refuses an existing destination."
+  [source dest]
+  (let [dest-path (to-path dest)]
+    (when-let [parent (.getParent dest-path)]
+      (Files/createDirectories parent (make-array FileAttribute 0)))
+    (Files/copy (to-path source)
+                dest-path
+                ^"[Ljava.nio.file.CopyOption;"
+                (into-array CopyOption [StandardCopyOption/COPY_ATTRIBUTES]))
+    dest))
+
+(defn temp-directory
+  "Create a fresh temporary directory named after PREFIX."
+  [prefix]
+  (str (Files/createTempDirectory prefix (make-array FileAttribute 0))))
+
+(defn delete-file
+  "Delete the file or empty directory at PATH; a missing PATH is fine."
+  [path]
+  (Files/deleteIfExists (to-path path)))
+
 (defn rename-file
   "Rename SOURCE to DEST. Refuses an existing destination unless
   {:overwrite? true}."
@@ -122,6 +161,8 @@
     (when (and (not overwrite?) (Files/exists dest-path no-follow))
       (throw (ex-info "Destination already exists"
                       {:type :collision, :source source, :destination dest})))
+    (when-let [parent (.getParent dest-path)]
+      (Files/createDirectories parent (make-array FileAttribute 0)))
     (Files/move (to-path source)
                 dest-path
                 (if overwrite?

@@ -5,6 +5,7 @@
             [denote-mono.filesystem.interface :as fs]
             [denote-mono.llm.interface :as llm]
             [denote-mono.llm-wiki.index :as index]
+            [denote-mono.llm-wiki.raw :as raw]
             [denote-mono.llm-wiki.scaffold :as scaffold]
             [denote-mono.llm-wiki.source :as source]
             [denote-mono.llm-wiki.tools :as tools]
@@ -217,8 +218,15 @@
         mtime (:mtime fingerprint)
         _ (scaffold/scaffold context)
         provider (resolve-provider context opts)
-        state (atom
-                {:created [], :updated [], :default-sources [(:uri source)]})
+        ;; Looked up afresh so that --fresh, which drops HISTORY, still
+        ;; reuses the copy of an unchanged source.
+        raw-ref (raw/preserve! context
+                               source
+                               (scaffold/ingest-history context (:uri source)))
+        state (atom {:created [],
+                     :updated [],
+                     :default-sources [raw-ref],
+                     :source-aliases {(:uri source) raw-ref}})
         _ (progress (str "ingesting "
                          (:display-name source)
                          (when history " (continuing a previous ingest)")))
@@ -227,6 +235,9 @@
                  {:system
                   (str (schema-text context) "\n\n" ingest-instructions),
                   :user (str "Source: "
+                             raw-ref
+                             "\n"
+                             "Origin: "
                              (:uri source)
                              "\n"
                              "Source type: "
@@ -268,7 +279,7 @@
       {:date (entry-date opts),
        :op "ingest",
        :title (:display-name source),
-       :details (concat [(str "source: " (:uri source))
+       :details (concat [(str "source: " (:uri source)) (str "raw: " raw-ref)
                          (str "source-kind: " (name (:kind source)))
                          (str "source-hash: " (:sha256 fingerprint))
                          (str "status: " status)]
@@ -298,6 +309,21 @@
        " Cite every claim with [title](denote:ID) links. Say so explicitly"
        " when the wiki does not cover the question."))
 
+(defn- cited-section
+  "An answer distills wiki notes, not raw sources, so its Sources section
+  cites them as denote: links."
+  [cited]
+  (when (seq cited)
+    (apply str
+      "\n\n## Sources\n\n"
+      (map (fn [{:keys [filename]}]
+             (str "- ["
+                  (:title filename)
+                  "](denote:"
+                  (:identifier filename)
+                  ")\n"))
+        cited))))
+
 (defn- save-answer
   "File ANSWER as a wiki note under the first cited note, refresh the
   index and the log, and return the new note's relative path."
@@ -318,15 +344,12 @@
         signature (if parent
                     (sequence/next-child sequences parent scheme)
                     (sequence/next-parent sequences scheme))
-        sources
-          (map #(str (get-in context [:silo :path]) "/" (:relative-path %))
-            cited)
         plan (note/plan-new {:title question,
                              :keywords ["answer"],
                              :signature signature,
                              :type :markdown-yaml,
                              :template (str (str/trim answer)
-                                            (tools/sources-section sources))}
+                                            (cited-section cited))}
                             context
                             {})
         created (note/create plan {})

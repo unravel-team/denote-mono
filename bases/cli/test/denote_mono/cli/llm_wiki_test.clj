@@ -26,11 +26,13 @@
   [f]
   (let [notes (temp-dir "denote-llm-wiki-notes")
         wiki (temp-dir "denote-llm-wiki-wiki")
+        wiki-notes (str wiki "/wiki")
         config-dir (temp-dir "denote-llm-wiki-config")
         config-path (str config-dir "/config.edn")
         source (str config-dir "/raw-source.txt")]
     (spit (str notes "/20240101T000000--alpha__clojure.org") "alpha")
     (spit source "Raw source text about alpha.")
+    (.mkdirs (java.io.File. wiki-notes))
     (spit config-path
           (pr-str {:default-silo :notes,
                    :default-llm-wiki-silo :wiki,
@@ -41,7 +43,7 @@
                                "OPENROUTER_API_KEY" "test-key"},
                          :cwd "/elsewhere"}
               *config-path* config-path
-              *wiki-root* wiki
+              *wiki-root* wiki-notes
               *raw-source* source]
       (f))))
 
@@ -424,6 +426,18 @@
                                       *harness*)]
       (is (= 3 exit))
       (is (str/includes? out "No llm-wiki silo")))))
+
+(deftest flat-layout-refused
+  (testing "a wiki still in the flat layout is refused, not treated as empty"
+    (let [flat (temp-dir "denote-llm-wiki-flat")
+          _ (spit (str flat "/log.md") "# Log\n")
+          {:keys [exit out]}
+            (with-redefs [router/completion (no-llm)]
+              (run-cli *harness* "--root" flat "llm-wiki" "lint"))]
+      (is (= 3 exit))
+      (is (str/includes? out "old flat layout"))
+      (is (str/includes? out (str flat "/wiki")))
+      (is (not (.exists (java.io.File. (str flat "/wiki"))))))))
 
 (deftest surface-tests
   (testing "unknown subcommand is a usage error"
