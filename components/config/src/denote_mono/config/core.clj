@@ -10,13 +10,8 @@
   {:default-silo nil,
    :default-llm-wiki-silo nil,
    :silos {},
-   :llm {:provider :openrouter,
-         :model "moonshotai/kimi-k2.6",
-         :api-key-env "OPENROUTER_API_KEY",
-         :api-base nil,
-         :max-rounds 100,
-         :max-tokens 8192,
-         :timeout-ms 300000},
+   ;; The pi model the llm-wiki commands run on; nil leaves pi's default.
+   :agent {:model nil},
    :filename {:components-order [:identifier :signature :title :keywords],
               :sort-keywords? true,
               :identifier-delimiter-always? false,
@@ -34,6 +29,7 @@
            :rg ["rg"],
            :fzf ["fzf"],
            :pdftotext ["pdftotext"],
+           :pi ["pi"],
            :editor nil}})
 
 (defn config-path

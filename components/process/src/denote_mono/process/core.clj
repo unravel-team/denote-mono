@@ -20,23 +20,28 @@
 
 (defn run
   "Run ARGV (vector of strings) and return {:exit N :out S :err S}.
-  Options: :dir (working directory), :in (stdin string), :inherit-io?
-  (attach the child to this terminal, e.g. for fzf/editor).
+  Options: :dir (working directory), :in (stdin string), :env (map of
+  extra environment variables), :inherit-io? (attach the child to this
+  terminal, e.g. for fzf/editor), :inherit-err? (only stderr goes to this
+  terminal, so a long-running child can narrate while stdout is captured).
   A missing binary yields {:exit 127 :error :missing-binary} instead of
   throwing."
-  [argv {:keys [dir in inherit-io?]}]
-  (let [builder (ProcessBuilder. ^java.util.List (vec argv))]
+  [argv {:keys [dir in env inherit-io? inherit-err?]}]
+  (let [builder (ProcessBuilder. ^java.util.List (vec argv))
+        capture-err? (not (or inherit-io? inherit-err?))]
     (when dir (.directory builder (File. ^String dir)))
+    (when env (.putAll (.environment builder) ^java.util.Map env))
     (when inherit-io?
       (.redirectInput builder ProcessBuilder$Redirect/INHERIT)
-      (.redirectOutput builder ProcessBuilder$Redirect/INHERIT)
+      (.redirectOutput builder ProcessBuilder$Redirect/INHERIT))
+    (when-not capture-err?
       (.redirectError builder ProcessBuilder$Redirect/INHERIT))
     (try (let [proc (.start builder)]
            (when (and in (not inherit-io?))
              (with-open [stdin (.getOutputStream proc)]
                (.write stdin (.getBytes ^String in "UTF-8"))))
            (let [out (when-not inherit-io? (slurp (.getInputStream proc)))
-                 err (when-not inherit-io? (slurp (.getErrorStream proc)))
+                 err (when capture-err? (slurp (.getErrorStream proc)))
                  exit (.waitFor proc)]
              {:exit exit, :out (or out ""), :err (or err "")}))
          (catch java.io.IOException e

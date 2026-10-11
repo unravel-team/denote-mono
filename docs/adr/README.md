@@ -18,3 +18,5 @@
 * [Signal remediation hints as ex-data and render them in the CLI](0016-signal-remediation-hints-as-ex-data-and-render-them-in-the-cli.md)
 * [Structure user docs as a README index over self-contained guides](0017-structure-user-docs-as-a-readme-index-over-self-contained-guides.md)
 * [Split an LLM wiki into raw and wiki folders](0018-split-an-llm-wiki-into-raw-and-wiki-folders.md)
+* [Run the llm-wiki agent as a pi session](0019-run-the-llm-wiki-agent-as-a-pi-session.md)
+* [Keep one LLM wiki per body of work, with the default wiki as hub](0020-keep-one-llm-wiki-per-body-of-work-with-the-default-wiki-as-hub.md)

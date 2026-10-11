@@ -22,6 +22,16 @@
     (let [{:keys [exit out]} (process/run ["cat"] {:in "piped"})]
       (is (zero? exit))
       (is (= "piped" out))))
+  (testing "extra environment variables reach the child"
+    (let [{:keys [out]} (process/run ["sh" "-c" "echo $DENOTE_TEST_VALUE"]
+                                     {:env {"DENOTE_TEST_VALUE" "seen"}})]
+      (is (= "seen" (str/trim out)))))
+  (testing "inherited stderr is not captured; stdout still is"
+    (let [{:keys [exit out err]} (process/run ["sh" "-c" "echo out"]
+                                              {:inherit-err? true})]
+      (is (zero? exit))
+      (is (= "out" (str/trim out)))
+      (is (= "" err))))
   (testing "working directory option"
     (let [{:keys [out]} (process/run ["pwd"] {:dir "/tmp"})]
       (is (str/includes? out "tmp")))))

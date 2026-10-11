@@ -1,13 +1,20 @@
 (ns denote-mono.llm-wiki.scaffold
   "Create and maintain the machine-managed files of an LLM wiki silo:
-  index.md, log.md, and wiki-schema.md."
+  index.md and log.md beside the notes, AGENTS.md at the wiki root."
   (:require [clojure.string :as str]
             [denote-mono.filesystem.interface :as fs]
             [denote-mono.llm-wiki.index :as index]
+            [denote-mono.llm-wiki.raw :as raw]
             [denote-mono.llm-wiki.source :as source])
   (:import (java.util.regex Pattern)))
 
-(def file-names ["index.md" "log.md" "wiki-schema.md"])
+(def file-names
+  "The machine-maintained files beside the notes."
+  ["index.md" "log.md"])
+
+(def instructions-name
+  "The agent instructions at the wiki root, read by pi on startup."
+  "AGENTS.md")
 
 (def ^:private file-name-set (set file-names))
 
@@ -15,38 +22,67 @@
 
 (def ^:private initial-log "# Log\n")
 
-(def schema-content
+(def instructions-content
   (str
-    "# Wiki Schema\n\n"
-    "Conventions for this LLM-maintained wiki.\n\n" "## Layers\n\n"
-    "1. Raw sources: immutable copies of every ingested source in `../raw/`,\n"
-      "   only ever linked.\n"
-    "2. Wiki notes: Denote files in this directory, maintained by an LLM.\n"
-      "3. This schema document, which defines the conventions.\n\n"
-    "## Notes\n\n" "- Notes are markdown files with YAML front matter, named\n"
-    "  `ID==SEQUENCE--title__keywords.md`.\n"
-      "- Placement follows Folgezettel: children refine their parents,\n"
-    "  so `1=1` elaborates on `1`.\n"
-      "- Every note ends with a `## Sources` section linking the raw sources\n"
-    "  it distills, like `[name](../raw/name)`. Never remove them.\n"
-      "- Cross-link densely with `[title](denote:ID)` links.\n"
+    "# LLM wiki\n\n"
+    "This directory is a wiki maintained by an LLM agent with the `denote`\n"
+      "CLI. Run every command from this directory.\n\n"
+    "## Layout\n\n"
+      "- `raw/` holds an immutable copy of every ingested source. Read it;\n"
+    "  never edit, rename, or delete anything in it. `NAME.meta.edn` records\n"
+      "  where a copy came from, and `NAME.extracted.txt` is the plain text\n"
+    "  of a PDF or web page.\n" "- `wiki/` holds the notes.\n"
+    "- `wiki/index.md` lists every note by sequence; `wiki/log.md` records\n"
+      "  every ingest and query. Both are machine-maintained: read them, never\n"
+    "  edit them.\n\n" "## Notes\n\n"
+    "- Notes are markdown files with YAML front matter, named\n"
+      "  `ID==SEQUENCE--title__keywords.md`.\n"
+    "- Placement follows Folgezettel: children refine their parents, so\n"
+      "  `1=1` elaborates on `1`.\n"
+    "- Every note ends with a `## Sources` section linking the raw sources\n"
+      "  it distills, like `[name](../raw/name)`. Never remove a source; add\n"
+    "  a line when a note draws on another one.\n"
+      "- Cross-link densely, in both directions, with `[title](denote:ID)`.\n"
     "- Link only to identifiers that exist. Never write placeholder link\n"
-      "  targets; create a page first, then link to it.\n"
-    "- Pages are evergreen: update existing pages instead of duplicating\n"
-      "  topics.\n\n"
-    "## Machine-maintained files\n\n"
-      "- `index.md` and `log.md` are machine-maintained. Never edit them.\n"))
+      "  targets; create a note first, then link to it.\n"
+    "- Notes are evergreen: update an existing note instead of duplicating\n"
+      "  its topic.\n\n"
+    "## Commands\n\n" "- Create a note only with\n"
+    "  `denote llm-wiki new --title TITLE --keywords a,b --parent SEQUENCE"
+      " --source raw/NAME --body-file FILE`.\n"
+    "  It assigns the file name, identifier, and sequence, appends the\n"
+      "  Sources section, and prints all three. Omit `--parent` for a new\n"
+    "  top-level note. FILE holds the markdown body without front matter;\n"
+      "  `-` reads it from standard input. Never choose a file name,\n"
+    "  identifier, or sequence yourself, and never rename a note.\n"
+      "- Change an existing note with your edit tool. Keep its front matter\n"
+    "  and its Sources section.\n"
+      "- `denote find [QUERY]`, `denote grep REGEX`, `denote backlinks ID`,\n"
+    "  `denote links ID`, and `denote seq tree` explore the wiki.\n"
+      "- `denote llm-wiki lint` checks the wiki; `--fix` refreshes the index.\n"
+    "- `denote silo list` shows the other silos. Add `--silo NAME` to a\n"
+      "  read command to look inside one.\n\n"
+    "## Boundaries\n\n"
+      "- Write only inside this directory. Other silos are separate bodies of\n"
+    "  work: read them when the task says you may, and never copy their\n"
+      "  content here unless it does.\n"))
 
 (defn- create-when-missing
   [path action]
   (when-not (fs/exists? path) (action) path))
 
+(defn- instructions-path
+  [context]
+  (str (raw/wiki-root context) "/" instructions-name))
+
 (defn scaffold
-  "Create any missing scaffold file at the silo root. Returns
-  {:created [ABSOLUTE-PATHS]}, [] when everything is already present."
+  "Create any missing scaffold file: index.md and log.md beside the notes,
+  AGENTS.md at the wiki root. Returns {:created [ABSOLUTE-PATHS]}, [] when
+  everything is already present."
   [context]
   (let [root (fs/canonical (get-in context [:silo :path]))
-        path (fn [name] (str root "/" name))]
+        path (fn [name] (str root "/" name))
+        instructions (instructions-path context)]
     {:created
      (vec (keep identity
                 [(create-when-missing (path "index.md")
@@ -54,9 +90,16 @@
                  (create-when-missing (path "log.md")
                                       #(fs/write-text (path "log.md")
                                                       initial-log))
-                 (create-when-missing (path "wiki-schema.md")
-                                      #(fs/write-text (path "wiki-schema.md")
-                                                      schema-content))]))}))
+                 (create-when-missing
+                   instructions
+                   #(fs/write-text instructions instructions-content))]))}))
+
+(defn missing-files
+  "Names of the scaffold files that do not exist."
+  [context]
+  (let [root (fs/canonical (get-in context [:silo :path]))]
+    (cond-> (vec (remove #(fs/exists? (str root "/" %)) file-names))
+      (not (fs/exists? (instructions-path context))) (conj instructions-name))))
 
 (defn- entry-detail
   [entry key]
@@ -71,7 +114,7 @@
   {:date STR-or-nil :status STR-or-nil :source-kind STR-or-nil
    :source-hash STR-or-nil :source-mtime STR-or-nil :source-etag STR-or-nil
    :source-last-modified STR-or-nil :source-final-url STR-or-nil
-   :raw REF-or-nil :created [REL] :updated [REL] :remaining STR-or-nil}.
+   :raw REF-or-nil :session ID-or-nil :created [REL] :updated [REL] :remaining STR-or-nil}.
   Nil when the source was never ingested into this wiki."
   [context source-ref]
   (let [root (fs/canonical (get-in context [:silo :path]))
@@ -95,6 +138,7 @@
            :source-last-modified (entry-detail entry "source-last-modified"),
            :source-final-url (entry-detail entry "source-final-url"),
            :raw (entry-detail entry "raw"),
+           :session (entry-detail entry "session"),
            :created (entry-details entry "created"),
            :updated (entry-details entry "updated"),
            :remaining (entry-detail entry "remaining")})))))

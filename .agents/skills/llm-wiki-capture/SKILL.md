@@ -5,14 +5,15 @@ description: Capture knowledge into denote-mono's `denote llm-wiki`. Use when th
 
 # llm-wiki Capture
 
-Use `denote llm-wiki ingest` as the write path. Do not edit wiki notes, `index.md`, `log.md`, or `wiki-schema.md` directly unless debugging this repo.
+Use `denote llm-wiki ingest` as the write path. Do not edit wiki notes, `index.md`, `log.md`, or `AGENTS.md` directly unless debugging this repo.
 
 ## Core model
 
 - `llm-wiki` distills immutable source files into Denote wiki notes.
 - Ingest copies each source into the wiki's `raw/` folder; every created/updated note gets `## Sources` links to that copy.
 - The capture source only has to exist while ingest runs. The copy in `raw/` is the durable record, so do not keep a second archive of captures.
-- Express requested structure in the capture source. The llm-wiki agent will list/search/read existing pages, then create/update notes using safe tools that assign filenames, IDs, and sequences.
+- Express requested structure in the capture source. Ingest starts its own pi session in the wiki, which reads existing notes, then creates notes through `denote llm-wiki new` (denote assigns filenames, IDs, and sequences) and edits existing ones.
+- Each client or project can have its own wiki. Pick it with `--silo NAME`; `denote silo list` shows them, and `denote silo new NAME --path DIR --llm-wiki` creates one. Ask before creating a silo or guessing which one a capture belongs to.
 
 ## Default workflow
 
@@ -27,8 +28,9 @@ Use `denote llm-wiki ingest` as the write path. Do not edit wiki notes, `index.m
 4. Write the source packet to a file. The helper script's default directory is fine; the name you give it becomes the title of its copy in `raw/`.
 5. Run ingestion:
    ```sh
-   denote llm-wiki ingest /path/to/capture.md
+   denote llm-wiki ingest /path/to/capture.md --print
    ```
+   `--print` runs the ingest unattended; without it, on a terminal, pi opens interactively.
    Put global options before `llm-wiki`, e.g. `denote --silo wiki llm-wiki ingest ...` or `denote --config ~/.config/denote/config.edn llm-wiki ingest ...`.
 6. Run a cheap mechanical check when time permits:
    ```sh
@@ -52,7 +54,7 @@ EOF
 Useful options:
 
 - `--silo NAME`, `--root PATH`, `--config PATH`: pass denote global options.
-- `--model MODEL`, `--max-rounds N`, `--fresh`: pass llm-wiki ingest options.
+- `--model MODEL`, `--fresh`: pass llm-wiki ingest options.
 - `--source-dir PATH`: choose where the source packet is written before ingest.
 - `--no-ingest`: only write the source packet.
 - `--lint`: run `denote llm-wiki lint --fix` after successful ingest.
@@ -113,5 +115,5 @@ If user gives a note ID, title, or sequence, include it explicitly:
 
 - Warn before capturing secrets, credentials, private client data, or sensitive personal data.
 - The copy in `raw/` and the wiki notes persist on disk; deletion later requires manual cleanup.
-- If the API key is missing, tell the user to configure `:llm :api-key-env` or set the default `OPENROUTER_API_KEY`.
-- If ingest stops at max rounds, do not retry with `--fresh`; rerun the same command so llm-wiki continues from the logged handoff.
+- If `pi` is missing, tell the user to install it or set `:tools :pi` in the denote config.
+- If ingest reports `incomplete`, do not retry with `--fresh`; rerun the same command so it resumes the same pi session.

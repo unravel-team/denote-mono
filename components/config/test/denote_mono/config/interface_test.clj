@@ -15,14 +15,8 @@
     (is (= ["pdftotext"] (get-in defaults [:tools :pdftotext])))
     (is (= {} (:silos defaults)))
     (is (nil? (:default-llm-wiki-silo defaults)))
-    (is (= {:provider :openrouter,
-            :model "moonshotai/kimi-k2.6",
-            :api-key-env "OPENROUTER_API_KEY",
-            :api-base nil,
-            :max-rounds 100,
-            :max-tokens 8192,
-            :timeout-ms 300000}
-           (:llm defaults)))))
+    (is (= ["pi"] (get-in defaults [:tools :pi])))
+    (is (= {:model nil} (:agent defaults)))))
 
 (deftest config-path-test
   (testing "XDG_CONFIG_HOME wins"

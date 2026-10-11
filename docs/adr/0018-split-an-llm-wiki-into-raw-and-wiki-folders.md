@@ -2,7 +2,7 @@
 
 Date: 2026-10-11
 
-[<- Prev](0017-structure-user-docs-as-a-readme-index-over-self-contained-guides.md)
+[<- Prev](0017-structure-user-docs-as-a-readme-index-over-self-contained-guides.md) | [Next ->](0019-run-the-llm-wiki-agent-as-a-pi-session.md)
 
 ## Status
 

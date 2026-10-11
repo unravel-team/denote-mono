@@ -6,7 +6,7 @@ Date: 2026-06-11
 
 ## Status
 
-Accepted
+Superseded by [19. Run the llm-wiki agent as a pi session](0019-run-the-llm-wiki-agent-as-a-pi-session.md)
 
 Amended by [13. Run the llm-wiki agent on DSCloj ReAct](0013-run-the-llm-wiki-agent-on-dscloj-react.md)
 

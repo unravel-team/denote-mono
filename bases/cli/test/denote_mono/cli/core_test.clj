@@ -747,7 +747,7 @@
                  *harness*)
         (let [text (slurp config-path)]
           (is (str/includes? text ";;"))
-          (is (str/includes? text ":llm"))
+          (is (str/includes? text ":agent"))
           (is (str/includes? text ":file-type")))))
     (testing "init refuses to overwrite an existing config"
       (let [config-path (fresh-config)]
@@ -870,7 +870,7 @@
       (is (= :notes (:default-silo shown)))
       (is (= *notes-root* (get-in shown [:silos :notes :path])))
       (is (= :org (get-in shown [:filename :file-type])))
-      (is (contains? shown :llm))))
+      (is (contains? shown :agent))))
   (testing "config show --json emits the same config as JSON"
     (let [{:keys [exit out]} (run-cli "config" "show" "--json")
           parsed (json/read-str out :key-fn keyword)]
@@ -935,7 +935,7 @@
                                       (assoc *harness* :env {}))]
       (is (zero? exit))
       (is (str/includes? out "editor"))))
-  (testing "an llm-wiki silo without its API key env warns without failing"
+  (testing "an llm-wiki silo without its agent warns without failing"
     (let [wiki (temp-dir "denote-cli-doctor-wiki")
           config-path (str (temp-dir "denote-cli-doctor-llm") "/config.edn")]
       (.mkdirs (java.io.File. (str wiki "/wiki")))
@@ -943,11 +943,13 @@
             (pr-str {:default-silo :notes,
                      :default-llm-wiki-silo :wiki,
                      :silos {:notes {:path *notes-root*},
-                             :wiki {:path wiki, :llm-wiki true}}}))
+                             :wiki {:path wiki, :llm-wiki true}},
+                     :tools {:pi ["definitely-not-a-real-agent-xyz"]}}))
       (let [{:keys [exit out]} (cli/run ["--config" config-path "doctor"]
                                         (assoc *harness* :env {}))]
         (is (zero? exit))
-        (is (str/includes? out "OPENROUTER_API_KEY")))))
+        (is (str/includes? out
+                           "warn: agent: definitely-not-a-real-agent-xyz")))))
   (testing "a missing config file fails and points at denote init"
     (let [missing (str (temp-dir "denote-cli-doctor-none") "/config.edn")
           {:keys [exit out]} (cli/run ["--config" missing "doctor"] *harness*)]

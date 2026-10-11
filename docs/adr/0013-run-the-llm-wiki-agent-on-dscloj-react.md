@@ -6,7 +6,7 @@ Date: 2026-06-15
 
 ## Status
 
-Accepted
+Superseded by [19. Run the llm-wiki agent as a pi session](0019-run-the-llm-wiki-agent-as-a-pi-session.md)
 
 Amends [12. Run the llm-wiki agent in-process with deterministic tools](0012-run-the-llm-wiki-agent-in-process-with-deterministic-tools.md)
 

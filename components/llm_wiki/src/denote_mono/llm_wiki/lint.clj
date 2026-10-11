@@ -8,7 +8,7 @@
             [denote-mono.llm-wiki.raw :as raw]
             [denote-mono.llm-wiki.scaffold :as scaffold]
             [denote-mono.llm-wiki.source :as source]
-            [denote-mono.llm-wiki.tools :as tools]
+            [denote-mono.llm-wiki.provenance :as provenance]
             [denote-mono.search.interface :as search]
             [denote-mono.sequence.interface :as sequence]))
 
@@ -54,11 +54,11 @@
   [context notes texts]
   (mapcat (fn [{:keys [path relative-path]}]
             (when-let [text (texts path)]
-              (let [targets (tools/provenance-link-targets text)]
+              (let [targets (provenance/provenance-link-targets text)]
                 (if (empty? targets)
                   [(problem :missing-source relative-path "no source link")]
                   (for [target targets
-                        :let [ref (tools/normalize-source-ref target)]
+                        :let [ref (provenance/normalize-source-ref target)]
                         :when (and ref (not (source-on-disk? context ref)))]
                     (problem :source-missing-on-disk
                              relative-path
@@ -97,7 +97,8 @@
                                                            link-id-pattern
                                                            (texts path ""))))]))
                        notes)]
-    (for [{:keys [path relative-path filename]} notes
+    ;; A wiki's only note has nothing to link to.
+    (for [{:keys [path relative-path filename]} (when (next notes) notes)
           :let [id (:identifier filename)
                 incoming? (some (fn [[other-path links]]
                                   (and (not= other-path path) (links id)))
@@ -137,9 +138,8 @@
                 "index.md is missing or out of date")])))
 
 (defn- missing-scaffold-problems
-  [root]
-  (for [name scaffold/file-names
-        :when (not (fs/exists? (str root "/" name)))]
+  [context]
+  (for [name (scaffold/missing-files context)]
     (problem :missing-scaffold name "missing scaffold file")))
 
 (defn- apply-fixes
@@ -179,5 +179,5 @@
                                        (sequence-problems notes scheme)
                                        (duplicate-sequence-problems notes)
                                        (stale-index-problems context root)
-                                       (missing-scaffold-problems root))))]
+                                       (missing-scaffold-problems context))))]
     {:problems problems, :fixed (if fix? (apply-fixes context problems) [])}))

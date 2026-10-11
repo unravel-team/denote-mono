@@ -22,7 +22,7 @@ from install to linked, searchable notes.
 
 - [Quickstart](docs/quickstart.md) — five minutes to linked, searchable notes.
 - [Installation](docs/installation.md) — release downloads, building from source, runtime tools, shell completions.
-- [Configuration](docs/configuration.md) — `denote init`, the config file, LLM provider settings, silo selection.
+- [Configuration](docs/configuration.md) — `denote init`, the config file, agent settings, silo selection.
 - [Usage](docs/usage.md) — every command in depth, with examples.
 - [LLM wiki](docs/llm-wiki.md) — an LLM distills your sources into an interlinked wiki.
 - [Development](docs/development.md) — make targets, Polylith layout, Emacs Denote compatibility.
@@ -46,7 +46,7 @@ denote init --path ~/Documents/notes --name notes
 
 `denote init` writes `~/.config/denote-mono/config.edn`, creates the
 notes directory, and documents every other setting as commented-out
-defaults. The full config, the LLM provider map, and silo selection are
+defaults. The full config, the agent settings, and silo selection are
 in [docs/configuration.md](docs/configuration.md).
 
 ## Usage
@@ -90,11 +90,12 @@ seq list|tree [SEQ] [--depth N]
 seq convert FILE... --to SCHEME [--dry-run --yes]
 seq reparent FILE PARENT-FILE [--recursive --dry-run --yes]
 seq as-parent FILE
-llm-wiki ingest SOURCE... Distill file or URL sources into the LLM wiki;
-                          re-running continues an interrupted ingest
-                          (--fresh starts over)
+llm-wiki ingest SOURCE... Distill file or URL sources into the LLM wiki
+                          in a pi session; re-running continues an
+                          interrupted ingest (--fresh --print)
 llm-wiki query QUESTION   Answer from the wiki (--save files it back)
 llm-wiki lint             Wiki health checks (--fix --deep)
+llm-wiki new|finish       Used by the agent inside an ingest session
 silo list|path [NAME]|doctor|new NAME --path DIR
 config show|path          Effective config (--json) / config file location
 doctor                    Health-check config, silos, tools, editor (--fix)

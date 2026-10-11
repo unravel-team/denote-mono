@@ -82,11 +82,9 @@ def denote_base_cmd(args: argparse.Namespace) -> list[str]:
 
 
 def ingest_cmd(args: argparse.Namespace, source: Path) -> list[str]:
-    cmd = denote_base_cmd(args) + ["llm-wiki", "ingest", str(source)]
+    cmd = denote_base_cmd(args) + ["llm-wiki", "ingest", str(source), "--print"]
     if args.model:
         cmd.extend(["--model", args.model])
-    if args.max_rounds is not None:
-        cmd.extend(["--max-rounds", str(args.max_rounds)])
     if args.fresh:
         cmd.append("--fresh")
     return cmd
@@ -147,7 +145,6 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--silo", help="Pass global denote --silo NAME")
     p.add_argument("--root", help="Pass global denote --root PATH")
     p.add_argument("--model", help="Pass llm-wiki --model MODEL")
-    p.add_argument("--max-rounds", type=int, help="Pass llm-wiki --max-rounds N")
     p.add_argument("--fresh", action="store_true", help="Pass llm-wiki --fresh")
     p.add_argument(
         "--no-ingest",

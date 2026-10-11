@@ -68,8 +68,12 @@ Commands:
   seq reparent FILE PARENT-FILE [--recursive --dry-run --yes]
   seq as-parent FILE [--dry-run]
   llm-wiki ingest SOURCE...  Distill source files or URLs into the LLM wiki
+                           in a pi session (--print --fresh)
   llm-wiki query QUESTION  Answer a question from the LLM wiki (--save)
   llm-wiki lint            Check LLM wiki health (--fix --deep)
+  llm-wiki new             Create a wiki note (for the agent: --title
+                           --keywords --parent --source --body-file)
+  llm-wiki finish          Close an ingest from inside its pi session
   silo list        List configured silos
   silo path [NAME] Print the path of a silo
   silo doctor      Check that configured silos exist
@@ -688,11 +692,20 @@ Batch mutations print their plan and require --yes."})
 
 (def ^:private llm-wiki-options
   (into [[nil "--save" "File the answer back as a wiki note (query)"]
-         [nil "--deep" "Add an LLM review pass (lint)"]
+         [nil "--deep" "Add an agent review pass (lint)"]
          [nil "--fix" "Repair what can be repaired (lint)"]
          [nil "--fresh" "Ignore previous ingests of the same source (ingest)"]
-         [nil "--model MODEL" "Override the configured LLM model"]
-         [nil "--max-rounds N" "Cap agentic tool rounds" :parse-fn parse-long]]
+         [nil "--model MODEL" "Override the configured pi model"]
+         [nil "--interactive" "Open a pi session in this terminal"]
+         [nil "--print" "Run pi unattended and print its reply"]
+         [nil "--title TITLE" "Note title (new)"]
+         [nil "--keywords LIST" "Comma-separated keywords (new)"]
+         [nil "--parent SEQUENCE" "File the note under this sequence (new)"]
+         [nil "--source REF" "A source the note distills, raw/NAME or URL (new)"
+          :multi true :default [] :update-fn conj]
+         [nil "--body-file FILE"
+          "Markdown body of the note; - reads stdin (new)"]
+         [nil "--remaining TEXT" "Close the ingest as unfinished (finish)"]]
         context-options))
 
 (def ^:private silo-options
@@ -746,10 +759,11 @@ Batch mutations print their plan and require --yes."})
     :description "Create a note",
     :options new-options}
    {:name "llm-wiki",
-    :usage "llm-wiki ingest SOURCE... | query QUESTION | lint [OPTIONS]",
+    :usage
+    "llm-wiki ingest SOURCE... | query QUESTION | lint | new | finish [OPTIONS]",
     :description "LLM-maintained wiki operations",
     :options llm-wiki-options,
-    :subcommands ["ingest" "lint" "query"]}
+    :subcommands ["finish" "ingest" "lint" "new" "query"]}
    {:name "seq",
     :usage "seq SUBCOMMAND [ARGS] [OPTIONS]",
     :description "Folgezettel sequence operations",
@@ -1013,6 +1027,9 @@ Batch mutations print their plan and require --yes."})
   [global-opts {:keys [env cwd tty? stderr-tty?]}]
   (let [cfg (load-validated-config global-opts env)]
     {:config cfg,
+     ;; Every configured silo, so an agent can be told what else it may
+     ;; read.
+     :silos (vals (silo/all-silos cfg env)),
      :silo (reject-flat-llm-wiki! (silo/resolve-llm-wiki-silo
                                     cfg
                                     (select-keys global-opts [:silo :root])
@@ -1025,21 +1042,27 @@ Batch mutations print their plan and require --yes."})
      ;; only agentic commands should pay for it); tests pass a boolean.
      :on-progress (when (or tty? (force stderr-tty?)) stderr-progress)}))
 
+(defn- interactive-session?
+  "Whether pi takes over the terminal. --interactive and --print decide;
+  otherwise BY-DEFAULT applies, and only on a terminal."
+  [options {:keys [tty?]} by-default]
+  (cond (:print options) false
+        (:interactive options) true
+        :else (boolean (and by-default tty?))))
+
 (defn- handle-llm-wiki-lint
-  [context options]
+  [context options agent-opts]
   (let [{:keys [problems fixed]} (llm-wiki/lint context {:fix? (:fix options)})
         fixable #{:stale-index :missing-scaffold}
         remaining
           (if (:fix options) (remove (comp fixable :check) problems) problems)
         deep-report (when (:deep options)
-                      (:report (llm-wiki/deep-lint
-                                 context
-                                 (select-keys options [:model :max-rounds]))))
+                      (:report (llm-wiki/deep-lint context agent-opts)))
         lines (concat
                 (map #(str "Fixed: " %) fixed)
                 (map #(str (name (:check %)) ": " (:path %) " — " (:detail %))
                   remaining)
-                (when deep-report [deep-report]))]
+                (when-not (str/blank? deep-report) [deep-report]))]
     (if (seq remaining)
       {:exit (exit-codes :validation), :out (str/join "\n" lines)}
       {:exit (exit-codes :success),
@@ -1049,34 +1072,28 @@ Batch mutations print their plan and require --yes."})
   "Ingest one prepared source and render the outcome as
   {:failed? BOOL :lines [STR]}."
   [context ingest-opts prepared-source]
-  (let [{:keys [created updated final-text rounds stopped]}
-          (llm-wiki/ingest-prepared context prepared-source ingest-opts)]
-    (cond (= stopped :skipped)
-            {:failed? false,
-             :lines ["Skipped (complete and unchanged since last ingest)"]}
-          (= stopped :max-rounds)
-            {:failed? true,
-             :lines [(str "LLM stopped after "
-                          rounds
-                          " rounds without finishing. Partial progress is"
-                          " saved in the wiki; re-run the same command to"
-                          " continue from the handoff note.")]}
-          (= stopped :empty-reply)
-            {:failed? true,
-             :lines [(str "The model returned an empty reply; nothing was"
-                          " ingested. Re-run to try again.")]}
-          :else {:failed? false,
-                 :lines (concat (map #(str "Created: " %) created)
-                                (map #(str "Updated: " %) updated)
-                                (when-not (str/blank? final-text)
-                                  [final-text]))})))
+  (let [{:keys [created updated deleted report status stopped remaining]}
+          (llm-wiki/ingest-prepared context prepared-source ingest-opts)
+        changed (concat (map #(str "Created: " %) created)
+                        (map #(str "Updated: " %) updated)
+                        (map #(str "Deleted: " %) deleted))]
+    (case stopped
+      :skipped {:failed? false,
+                :lines ["Skipped (complete and unchanged since last ingest)"]}
+      :complete {:failed? false, :lines (concat changed (when report [report]))}
+      {:failed? true,
+       :lines (concat changed
+                      [(str "Ingest " status
+                            ". The wiki keeps what was written; re-run the"
+                              " same command to continue.")]
+                      (when remaining [(str "Remaining: " remaining)]))})))
 
 (defn- handle-ingest
-  "Ingest SOURCES sequentially, each through its own tool loop. All
-  sources are prepared up front so a bad source fails the batch before
-  the first LLM call. Any incomplete source fails the whole run."
-  [context options llm-opts sources]
-  (let [ingest-opts (assoc llm-opts :fresh? (:fresh options))
+  "Ingest SOURCES sequentially, each in its own agent session. All sources
+  are prepared up front so a bad source fails the batch before the first
+  session. Any incomplete source fails the whole run."
+  [context options agent-opts sources]
+  (let [ingest-opts (assoc agent-opts :fresh? (:fresh options))
         prepared (mapv #(llm-wiki/prepare-source context % {}) sources)
         results (mapv #(ingest-source context ingest-opts %) prepared)
         multi? (< 1 (count prepared))
@@ -1091,12 +1108,58 @@ Batch mutations print their plan and require --yes."})
      (if (some :failed? results) (exit-codes :tool) (exit-codes :success)),
      :out (str/join "\n\n" blocks)}))
 
+(defn- handle-llm-wiki-new
+  [context {:keys [title keywords parent source body-file]}]
+  (let [body (cond (nil? body-file) nil
+                   (= "-" body-file) (slurp *in*)
+                   (.isAbsolute (io/file body-file)) (slurp body-file)
+                   :else (slurp (io/file (:cwd context) body-file)))
+        {:keys [path identifier sequence]} (llm-wiki/new-note
+                                             context
+                                             {:title title,
+                                              :keywords keywords,
+                                              :parent parent,
+                                              :body body,
+                                              :sources source})]
+    {:exit (exit-codes :success),
+     :out (str "Created: " path
+               "\nIdentifier: " identifier
+               "\nSequence: " sequence)}))
+
+(defn- handle-llm-wiki-finish
+  [context options]
+  (let [{:keys [problems remaining]}
+          (llm-wiki/finish context (select-keys options [:remaining]))]
+    (cond (seq problems)
+            {:exit (exit-codes :validation),
+             :out (str/join "\n"
+                            (concat
+                              (map #(str (name (:check %))
+                                         ": " (:path %)
+                                         " — " (:detail %))
+                                problems)
+                              [(str "Not finished: fix these problems, then run"
+                                    " `denote llm-wiki finish` again.")]))}
+          remaining {:exit (exit-codes :success),
+                     :out "Recorded as unfinished with your handoff note."}
+          :else {:exit (exit-codes :success),
+                 :out "Finished: the wiki is consistent."})))
+
+(def ^:private llm-wiki-usage
+  (str "Usage: denote llm-wiki ingest SOURCE... | query QUESTION | lint"
+       " | new --title TITLE | finish"))
+
 (defn- handle-llm-wiki
   [global-opts harness args]
   (let [{:keys [options arguments errors]}
           (tools-cli/parse-opts args llm-wiki-options)
         [subcommand & rest-args] arguments
-        llm-opts (select-keys options [:model :max-rounds])]
+        ;; Ingest is a working session and opens pi on a terminal; a query
+        ;; or an audit has one reply and prints it.
+        agent-opts (fn [by-default]
+                     {:model (:model options),
+                      :interactive?
+                      (interactive-session? options harness by-default)})]
     (if errors
       {:exit (exit-codes :usage), :out (str/join "\n" errors)}
       (let [context (make-llm-wiki-context (merge-context-opts global-opts
@@ -1104,31 +1167,40 @@ Batch mutations print their plan and require --yes."})
                                            harness)]
         (case subcommand
           "ingest" (if (seq rest-args)
-                     (handle-ingest context options llm-opts rest-args)
+                     (handle-ingest context options (agent-opts true) rest-args)
                      {:exit (exit-codes :usage),
                       :out "Usage: denote llm-wiki ingest SOURCE..."})
           "query"
             (if-let [question (first rest-args)]
-              (let [{:keys [answer saved-path stopped]}
-                      (llm-wiki/query context
-                                      question
-                                      (assoc llm-opts :save? (:save options)))]
-                (cond (= stopped :max-rounds) {:exit (exit-codes :tool),
-                                               :out
-                                               "LLM stopped without an answer"}
-                      (str/blank? answer)
-                        {:exit (exit-codes :tool),
-                         :out "The model returned an empty reply; try again."}
-                      :else {:exit (exit-codes :success),
-                             :out (str answer
-                                       (when saved-path
-                                         (str "\nSaved: " saved-path)))}))
+              (let [opts (agent-opts false)]
+                (if (and (:save options) (:interactive? opts))
+                  {:exit (exit-codes :usage),
+                   :out "--save needs a printed answer; drop --interactive"}
+                  (let [{:keys [answer saved-path]}
+                          (llm-wiki/query context
+                                          question
+                                          (assoc opts :save? (:save options)))]
+                    (cond (:interactive? opts) {:exit (exit-codes :success),
+                                                :out ""}
+                          (str/blank? answer)
+                            {:exit (exit-codes :tool),
+                             :out
+                             "The agent returned an empty reply; try again."}
+                          :else {:exit (exit-codes :success),
+                                 :out (str answer
+                                           (when saved-path
+                                             (str "\nSaved: " saved-path)))}))))
               {:exit (exit-codes :usage),
                :out "Usage: denote llm-wiki query QUESTION"})
-          "lint" (handle-llm-wiki-lint context options)
-          {:exit (exit-codes :usage),
-           :out
-           "Usage: denote llm-wiki ingest SOURCE... | query QUESTION | lint"})))))
+          "lint" (handle-llm-wiki-lint context options (agent-opts false))
+          "new" (if (:title options)
+                  (handle-llm-wiki-new context options)
+                  {:exit (exit-codes :usage),
+                   :out (str "Usage: denote llm-wiki new --title TITLE"
+                             " [--keywords LIST] [--parent SEQUENCE]"
+                             " [--source REF]... [--body-file FILE]")})
+          "finish" (handle-llm-wiki-finish context options)
+          {:exit (exit-codes :usage), :out llm-wiki-usage})))))
 
 (defn- overlapping-silo
   "The configured silo whose directory contains DIR or lies inside it."
@@ -1313,21 +1385,21 @@ Updated "
     (str "warn: editor: none of $VISUAL, $EDITOR, or :tools :editor"
          " is set (falls back to vi)")))
 
-(defn- doctor-llm-lines
-  "Only checked when some silo is an LLM wiki; the key itself is only
-  needed then."
-  [cfg env]
+(defn- doctor-agent-lines
+  "Only checked when some silo is an LLM wiki; pi is only needed then."
+  [cfg]
   (when (some :llm-wiki (vals (:silos cfg)))
-    (let [api-key-env (get-in cfg [:llm :api-key-env])]
-      [(if (not-empty (get env api-key-env))
-         (str "ok: llm api key " api-key-env " is set")
-         (str "warn: llm: environment variable "
-              api-key-env
-              " is not set (llm-wiki commands need it)"))])))
+    (let [command (first (get-in cfg [:tools :pi]))]
+      [(if (process/available? command)
+         (str "ok: agent pi (" command ")")
+         (str
+           "warn: agent: "
+           command
+           " not found (llm-wiki ingest, query, and lint --deep need pi)"))])))
 
 (defn- handle-doctor
   "Health-check the whole setup: config file, silo directories, external
-  tools, editor, and LLM credentials. Warns are fine (exit 0); any fail
+  tools, editor, and the llm-wiki agent. Warns are fine (exit 0); any fail
   exits 3."
   [global-opts {:keys [env]} args]
   (let [{:keys [options errors]} (tools-cli/parse-opts args doctor-options)]
@@ -1341,7 +1413,7 @@ Updated "
                             (concat (doctor-silo-lines cfg env (:fix options))
                                     (doctor-tool-lines cfg)
                                     [(doctor-editor-line cfg env)]
-                                    (doctor-llm-lines cfg env))))]
+                                    (doctor-agent-lines cfg))))]
         {:exit (if (some #(str/starts-with? % "fail:") lines)
                  (exit-codes :validation)
                  (exit-codes :success)),

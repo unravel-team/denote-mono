@@ -106,6 +106,8 @@ Some features use external tools when available; PDF ingest requires one:
   and `backlinks`.
 - `pdftotext` (Poppler) — required for PDF sources in `denote llm-wiki`
   ingest.
+- `pi` ([pi coding agent](https://pi.dev)) — required for `denote
+  llm-wiki` ingest, query, and `lint --deep`, which run as pi sessions.
 - `$VISUAL` / `$EDITOR` — the editor used to open notes (falls back to
   `vi`).
 

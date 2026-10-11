@@ -21,7 +21,7 @@
 
 (defn- parent [path] (subs path 0 (str/last-index-of path "/")))
 
-(defn- wiki-root
+(defn wiki-root
   "The directory holding both wiki/ and raw/."
   [context]
   (parent (fs/canonical (get-in context [:silo :path]))))
@@ -54,6 +54,11 @@
         path (fs/canonical path)]
     (when (and (not= root path) (fs/inside-root? root path))
       (str dir-name "/" (subs path (inc (count root)))))))
+
+(defn extracted-ref
+  "The ref of the plain text extracted from the copy at REF."
+  [ref]
+  (str ref ".extracted.txt"))
 
 ;;;; Sidecar metadata
 
@@ -158,3 +163,13 @@
                    (fs/exists? (ref->path context ref)))
           ref))
       (copy! context source)))
+
+(defn write-extracted!
+  "Keep the text extracted from SOURCE beside its copy at REF, so an agent
+  reads prose instead of PDF or HTML bytes. Returns the text's ref, nil
+  for a source that is already plain text."
+  [context {:keys [kind content]} ref]
+  (when (contains? #{:pdf-file :url} kind)
+    (let [extracted (extracted-ref ref)]
+      (fs/write-text (ref->path context extracted) content)
+      extracted)))

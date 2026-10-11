@@ -6,7 +6,6 @@
         denote-mono/filename {:local/root "../filename"}
         denote-mono/filesystem {:local/root "../filesystem"}
         denote-mono/front-matter {:local/root "../front_matter"}
-        denote-mono/llm {:local/root "../llm"}
         denote-mono/note {:local/root "../note"}
         denote-mono/process {:local/root "../process"}
         denote-mono/rename {:local/root "../rename"}
