@@ -32,9 +32,22 @@
     current))
 
 (defn- default-title
-  "Derive a title from source stem only for non-Denote names."
+  "Derive a title from the unstructured part of a non-Denote stem.
+  Strip source metadata before applying changes, so kept, replaced, and
+  removed components never leak into the fallback title."
   [{:keys [title valid-denote-name? stem]}]
-  (when (and (not title) (not valid-denote-name?)) stem))
+  (when (and (not title) (not valid-denote-name?))
+    (not-empty
+      (reduce (fn [remaining [component marker]]
+                (if-let [value (filename/extract stem component)]
+                  (let [marker (if (and (= component :identifier)
+                                        (str/starts-with? stem value))
+                                 ""
+                                 marker)]
+                    (str/replace-first remaining (str marker value) ""))
+                  remaining))
+        stem
+        [[:identifier "@@"] [:signature "=="] [:keywords "__"]]))))
 
 (defn- new-components
   [parsed changes path]

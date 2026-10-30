@@ -17,7 +17,7 @@
                "#+identifier: 20240101T000000\n" "\nBody\n"))
     (spit (str root "/20240102T000000--beta__two.org") "no front matter\n")
     (spit (str root "/plain-note.org") "plain\n")
-    (binding [*root* root] (f))))
+    (binding [*root* (.getCanonicalPath (java.io.File. root))] (f))))
 
 (use-fixtures :each rename-fixture)
 
@@ -73,6 +73,52 @@
           plan (rename/plan-rename file {} (context) {:front-matter :none})]
       (is (nil? (get-in plan [:new :title])))
       (is (str/ends-with? (:destination plan) "/20240103T000000.org")))))
+
+(deftest plan-rename-partial-names-test
+  (doseq [[source expected]
+            [["implement-opentelemetry-extension__inprogress"
+              "20241209T105550--implement-opentelemetry-extension__inprogress"]
+             ["plain__two_one.org" "20241209T105550--plain__one_two.org"]
+             ["plain==1a.org" "20241209T105550==1a--plain.org"]
+             ["plain@@custom.org" "@@custom--plain.org"]
+             ["20240103T000000plain.org" "20240103T000000--plain.org"]
+             ["plain==1a__one@@custom.org" "@@custom==1a--plain__one.org"]
+             ["plain@@custom__one==1a.org" "@@custom==1a--plain__one.org"]
+             ["20240103T000000plain==1a__one.org"
+              "20240103T000000==1a--plain__one.org"]
+             ["plain__one.org.gpg" "20241209T105550--plain__one.org.gpg"]
+             ["plain__one.org.age" "20241209T105550--plain__one.org.age"]
+             ["plain__one_two_.org" "20241209T105550--plain__one_two.org"]
+             ["plain==a+b.org" "20241209T105550==ab--plain.org"]
+             ["__one.org" "20241209T105550__one.org"]
+             ["==1a.org" "20241209T105550==1a.org"]
+             ["@@custom.org" "@@custom.org"]
+             ["--explicit__one.org" "20241209T105550--explicit__one.org"]]]
+    (testing source
+      (let [file (str *root* "/" source)
+            _ (spit file "Body\n")
+            plan (rename/plan-rename file
+                                     {:date "2024-12-09 10:55:50"}
+                                     (context)
+                                     {:front-matter :none})]
+        (is (= (str *root* "/" expected) (:destination plan)))))))
+
+(deftest plan-rename-partial-name-overrides-test
+  (let [file (str *root* "/plain==1a__one@@custom.org")]
+    (spit file "Body\n")
+    (doseq [[changes expected]
+              [[{:keywords [], :signature "", :identifier "new"}
+                "@@new--plain.org"]
+               [{:keywords ["two"], :signature "2b", :identifier "new"}
+                "@@new==2b--plain__two.org"]
+               [{:title "replacement"} "@@custom==1a--replacement__one.org"]
+               [{:title ""} "@@custom==1a__one.org"]]]
+      (testing (str changes)
+        (is (= (str *root* "/" expected)
+               (:destination (rename/plan-rename file
+                                                 changes
+                                                 (context)
+                                                 {:front-matter :none}))))))))
 
 (deftest plan-rename-containment-test
   (testing "file outside the silo is rejected"

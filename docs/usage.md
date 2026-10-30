@@ -78,6 +78,12 @@ denote rename FILE --keyword ""                     # empty string removes
 denote rename FILE --front-matter none              # filename only
 ```
 
+Without `--title`, a plain filename's stem becomes its title. For a
+partly Denote-formatted name, recognized identifiers, signatures, and
+keywords stay separate: `plain__inprogress.org` becomes
+`<ID>--plain__inprogress.org`, not `<ID>--plain-inprogress__inprogress.org`.
+An existing Denote name with no title stays title-less.
+
 Renaming a note's identifier refuses to break existing backlinks unless
 you pass `--break-links` (the guard applies only inside a configured
 silo).
