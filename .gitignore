@@ -7,3 +7,6 @@ target/
 .pi/extensions/simplify-code.json
 .pi/subagents/artifacts/
 .antqtool.lastupdated
+
+# bv (beads viewer) local config and caches
+.bv/
