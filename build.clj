@@ -11,6 +11,7 @@
      clojure -T:build uberjar :project denote-cli"
   (:refer-clojure :exclude [test])
   (:require [clojure.java.io :as io]
+            [clojure.string :as str]
             [clojure.tools.build.api :as b]
             [clojure.tools.deps :as t]
             [clojure.tools.deps.util.dir :refer [with-dir]]
@@ -44,40 +45,22 @@
     project-root))
 
 (defn current-version
-  "Return the current version for a project.
-
-   The project's deps.edn must contain an :uberjar alias with
-   :major-version and :minor-version. Patch version uses git rev count."
+  "Return the build version; packaging requires complete Git history."
   [{:keys [project]}]
-  (let [project (project-name project)
-        project-root (ensure-project-root "current-version" project)
-        aliases (with-dir (io/file project-root) (get-project-aliases))
-        major-version (-> aliases
-                          :uberjar
-                          :major-version)
-        minor-version (-> aliases
-                          :uberjar
-                          :minor-version)]
-    (when-not (and major-version minor-version)
-      (throw (ex-info
-               (str "The " project
-                    " project's deps.edn file must specify :major-version and "
-                      ":minor-version in its :uberjar alias")
-               {:aliases aliases})))
-    (let [cv (format "v%s.%s.%s"
-                     major-version
-                     minor-version
-                     (b/git-count-revs nil))]
-      (println (str "The current-version of project " project " is " cv))
-      cv)))
+  (ensure-project-root "current-version" project)
+  (let [{:keys [exit out err]} (b/process {:command-args ["bash"
+                                                          "scripts/version.sh"
+                                                          "build-version"],
+                                           :out :capture,
+                                           :err :capture})]
+    (when-not (zero? exit) (throw (ex-info (str/trim err) {:exit exit})))
+    (str/trim out)))
 
 (defn uber-opts
   "Build the options map used by uberjar.
 
    The project's deps.edn must contain an :uberjar alias with:
    - :main
-   - :major-version
-   - :minor-version
    - optional :java-opts"
   [{:keys [project]}]
   (let [project (project-name project)

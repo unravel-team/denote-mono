@@ -37,4 +37,27 @@ grammar, front-matter formats, sequence arithmetic). If you change
 behavior in `slug`, `filename`, `file_type`, `front_matter`, or
 `sequence`, those fixtures are the contract.
 
+## Versioning
+
+`VERSION` holds only the major.minor release line, currently `1.1`.
+`scripts/version.sh build-version` adds the count from `git rev-list --count HEAD`.
+In a colocated jj checkout, Git HEAD is the parent of the working change.
+Local edits add no suffix. `build.clj` embeds this full version in the jar
+and native binary, so `denote --version` prints `denote 1.1.N` without Git
+or application configuration at runtime.
+
+Without Git metadata, a HEAD commit, or complete history, packaging fails.
+It also refuses to count an enclosing repository.
+`make current-version` uses the same resolver.
+If the count is unavailable, it reports `1.1.0-unknown`. Source runs without the embedded resource
+still report `denote dev`. `make release-minor` and `make release-major`
+update `VERSION` and retain their existing local jj commit workflow.
+
+`make test-version` tests the resolver with temporary repositories and source
+folders. It covers exact counts, detached HEAD, local edits, missing objects,
+shallow history, enclosing repositories, and invalid release metadata.
+These rules update the version format and history assumptions in
+[ADR 11](adr/0011-compute-the-version-at-build-time-and-embed-it-as-a-resource.md).
+The resource format and native-image inclusion mechanism stay unchanged.
+
 Architecture decisions are recorded in [adr](adr/README.md).

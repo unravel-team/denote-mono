@@ -117,13 +117,15 @@
       (is (str/includes? out "Unknown command: frobnicate")))))
 
 (deftest version-command
-  (testing "--version and the version command print the tool version"
+  (testing "version ignores broken config and needs no application setup"
+    (spit *config-path* "[invalid config")
     (doseq [args [["--version"] ["version"]]]
-      (let [{:keys [exit out]} (cli/run args *harness*)]
+      (let [{:keys [exit out]} (cli/run (into ["--config" *config-path*] args)
+                                        *harness*)]
         (is (zero? exit))
         ;; From source there is no embedded version resource, so this
-        ;; reports the dev placeholder; built jars embed vX.Y.Z.
-        (is (re-matches #"denote (dev|v\d+\.\d+\.\d+)" out))))))
+        ;; reports the dev placeholder; built jars embed X.Y.N.
+        (is (re-matches #"denote (dev|\d+\.\d+\.\d+)" out))))))
 
 (deftest find-command
   (testing "find with query prints absolute matching paths"

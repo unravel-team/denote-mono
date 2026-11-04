@@ -112,7 +112,11 @@ test-poly: ## Run Polylith tests
 	clojure -M:poly test
 
 .PHONY: test
-test: test-unit ## Run default test suite
+test: test-version test-unit ## Run default test suite
+
+.PHONY: test-version
+test-version:
+	bash scripts/version_test.sh
 
 .PHONY: test-coverage
 test-coverage:   # Run coverage reports for the code using Clofidence
@@ -154,16 +158,15 @@ native-release: check-reflection uberjar native-image ## Native binary with refl
 clean: ## Delete generated artifacts
 	rm -rf target/ .cpcache/ projects/*/target
 
-# The released version lives in the denote-cli project's :uberjar alias
-# (:major-version / :minor-version); the patch component is the git
-# revision count computed at build time (see build.clj). The release
+# VERSION holds major.minor; scripts/version.sh computes the Git HEAD count
+# at build time (see build.clj). The release
 # targets bump the stored pair and commit the bump as its own jj change,
 # stepping off any in-progress working copy first.
-VERSION_DEPS := projects/denote-cli/deps.edn
+VERSION_FILE := VERSION
 
 define commit_version_bump
 	if [ -n "$$(jj diff --summary)" ] || [ -n "$$(jj log -r @ --no-graph -T description)" ]; then jj new; fi; \
-	perl -pi -e "s/:major-version \d+/:major-version $(1)/; s/:minor-version \d+/:minor-version $(2)/" $(VERSION_DEPS); \
+	printf '%s.%s\n' "$(1)" "$(2)" > $(VERSION_FILE); \
 	jj desc -m "chore(release): bump version to $(1).$(2)"; \
 	jj new; \
 	echo "Version is now $(1).$(2)"
@@ -171,20 +174,17 @@ endef
 
 .PHONY: release-minor
 release-minor: ## Bump the minor version and commit the bump
-	@major=$$(perl -ne 'print $$1 if /:major-version (\d+)/' $(VERSION_DEPS)); \
-	minor=$$(perl -ne 'print $$1 if /:minor-version (\d+)/' $(VERSION_DEPS)); \
+	@IFS=. read -r major minor < $(VERSION_FILE); \
 	$(call commit_version_bump,$$major,$$((minor + 1)))
 
 .PHONY: release-major
 release-major: ## Bump the major version (minor resets to 0) and commit the bump
-	@major=$$(perl -ne 'print $$1 if /:major-version (\d+)/' $(VERSION_DEPS)); \
+	@IFS=. read -r major minor < $(VERSION_FILE); \
 	$(call commit_version_bump,$$((major + 1)),0)
 
 .PHONY: current-version
-current-version: ## Bump the major version (minor resets to 0) and commit the bump
-	@major=$$(perl -ne 'print $$1 if /:major-version (\d+)/' $(VERSION_DEPS)); \
-	minor=$$(perl -ne 'print $$1 if /:minor-version (\d+)/' $(VERSION_DEPS)); \
-	echo "$$major.$$minor.$$(git rev-list --count HEAD 2>/dev/null || echo '?')"
+current-version: ## Print the HEAD version, or major.minor.0-unknown without history
+	@bash scripts/version.sh version
 
 .PHONY: install-antq
 install-antq:

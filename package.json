@@ -1,6 +1,5 @@
 {
   "name": "denote-mono",
-  "version": "0.1.0",
   "description": "Pi and Claude Code skill package for capturing conversation knowledge into denote llm-wiki.",
   "keywords": [
     "pi-package",

@@ -91,7 +91,7 @@ denote --version
 
 ```sh
 make build
-alias denote='java -jar /path/to/denote-mono/projects/denote-cli/target/denote-cli-vX.Y.Z-standalone.jar'
+alias denote='java -jar /path/to/denote-mono/projects/denote-cli/target/denote-cli-X.Y.N-standalone.jar'
 ```
 
 ## Runtime tools
