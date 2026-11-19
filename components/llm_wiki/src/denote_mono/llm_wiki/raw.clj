@@ -6,8 +6,11 @@
   (:require [clojure.edn :as edn]
             [clojure.string :as str]
             [denote-mono.filesystem.interface :as fs]
+            [denote-mono.filename.interface :as filename]
             [denote-mono.rename.interface :as rename])
   (:import (java.net URI)
+           (java.nio.file Files Paths)
+           (java.security MessageDigest)
            (java.time OffsetDateTime)
            (java.time.temporal ChronoUnit)))
 
@@ -138,6 +141,25 @@
   [context {:keys [uri], :as source}]
   (let [staging (fs/temp-directory "denote-llm-wiki-raw")
         staged (denote-rename! context (stage! staging source))
+        initial-ref (str dir-name "/" (basename staged))
+        initial-dest (ref->path context initial-ref)
+        ;; A new capture never overwrites an old original, even for one
+        ;; origin.
+        staged (if (fs/exists? initial-dest)
+                 (let [bytes (Files/readAllBytes
+                               (Paths/get staged (make-array String 0)))
+                       digest (.digest (MessageDigest/getInstance "SHA-256")
+                                       bytes)
+                       hash (apply str
+                              (map #(format "%02x" (bit-and % 0xff)) digest))
+                       title (:title (filename/parse (basename staged)))
+                       plan (rename/plan-rename staged
+                                                {:title (str title "-" hash)}
+                                                (select-keys context [:config])
+                                                {:front-matter :none})]
+                   (:destination
+                     (rename/apply-plan (rename/validate-plan plan {}) {})))
+                 staged)
         ref (str dir-name "/" (basename staged))
         dest (ref->path context ref)]
     (try (when (and (fs/exists? dest) (not= uri (:origin (read-meta dest))))
@@ -145,10 +167,9 @@
                                 ref
                                 "; rename one of them")
                            {:type :collision, :source uri, :destination dest})))
-         ;; The same origin re-ingested under the same name is a newer
-         ;; version of that source; it replaces the copy.
-         (fs/rename-file staged dest {:overwrite? true})
-         (write-meta! dest source)
+         (when-not (fs/exists? dest)
+           (fs/rename-file staged dest {})
+           (write-meta! dest source))
          ref
          (finally (fs/delete-file staged) (fs/delete-file staging)))))
 
@@ -171,5 +192,10 @@
   [context {:keys [kind content]} ref]
   (when (contains? #{:pdf-file :url} kind)
     (let [extracted (extracted-ref ref)]
-      (fs/write-text (ref->path context extracted) content)
+      (let [path (ref->path context extracted)]
+        (when (and (fs/exists? path) (not= content (fs/read-text path)))
+          (throw (ex-info
+                   "Existing extracted source differs; preserve a new capture"
+                   {:type :collision})))
+        (when-not (fs/exists? path) (fs/write-text path content)))
       extracted)))

@@ -15,8 +15,8 @@
     (is (= ["pdftotext"] (get-in defaults [:tools :pdftotext])))
     (is (= {} (:silos defaults)))
     (is (nil? (:default-llm-wiki-silo defaults)))
-    (is (= ["pi"] (get-in defaults [:tools :pi])))
-    (is (= {:model nil} (:agent defaults)))))
+    (is (not (contains? (:tools defaults) :pi)))
+    (is (not (contains? defaults :agent)))))
 
 (deftest config-path-test
   (testing "XDG_CONFIG_HOME wins"

@@ -10,8 +10,6 @@
   {:default-silo nil,
    :default-llm-wiki-silo nil,
    :silos {},
-   ;; The pi model the llm-wiki commands run on; nil leaves pi's default.
-   :agent {:model nil},
    :filename {:components-order [:identifier :signature :title :keywords],
               :sort-keywords? true,
               :identifier-delimiter-always? false,
@@ -29,7 +27,6 @@
            :rg ["rg"],
            :fzf ["fzf"],
            :pdftotext ["pdftotext"],
-           :pi ["pi"],
            :editor nil}})
 
 (defn config-path

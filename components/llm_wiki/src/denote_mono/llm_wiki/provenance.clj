@@ -34,7 +34,9 @@
 (defn- existing-raw-ref
   [context ref]
   (let [path (raw/ref->path context ref)]
-    (or (when (fs/exists? path) (raw/path->ref context path))
+    (or (when (and (fs/inside-root? (raw/raw-root context) path)
+                   (fs/exists? path))
+          (raw/path->ref context path))
         (throw (ex-info (str "No such raw source: " ref)
                         {:type :validation, :source ref})))))
 
@@ -44,19 +46,28 @@
   a source by where it came from still links its preserved copy."
   [context aliases ref]
   (when-let [ref (nonblank-source-ref ref)]
-    (or (get aliases ref)
-        (cond (source/url? ref) ref
-              (raw/link-ref ref) (existing-raw-ref context (raw/link-ref ref))
-              :else (let [path (source/file-uri-path ref)]
-                      (when-not (absolute-path? path)
-                        (throw (ex-info
-                                 (str "Source must be a raw/ path or a URI: "
-                                      ref)
-                                 {:type :validation, :source ref})))
-                      (let [uri (source/file-uri ref)]
-                        (or (get aliases uri)
-                            (raw/path->ref context (source/file-uri-path uri))
-                            uri)))))))
+    (or
+      (get aliases ref)
+      (cond (str/starts-with? ref "denote:")
+              (let [id (subs ref 7)]
+                (when-not (= 1
+                             (count (filter
+                                      #(= id (get-in % [:filename :identifier]))
+                                      (search/list-notes context {} {}))))
+                  (throw (ex-info (str "No unique note for source: " ref)
+                                  {:type :validation})))
+                ref)
+            (source/url? ref) ref
+            (raw/link-ref ref) (existing-raw-ref context (raw/link-ref ref))
+            :else (let [path (source/file-uri-path ref)]
+                    (when-not (absolute-path? path)
+                      (throw (ex-info
+                               (str "Source must be a raw/ path or a URI: " ref)
+                               {:type :validation, :source ref})))
+                    (let [uri (source/file-uri ref)]
+                      (or (get aliases uri)
+                          (raw/path->ref context (source/file-uri-path uri))
+                          uri)))))))
 
 (defn- source-label
   [uri]
