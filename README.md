@@ -27,6 +27,7 @@ from install to linked, searchable notes.
 - [LLM wiki](docs/llm-wiki.md) — your agent maintains a source-backed wiki through deterministic commands.
 - [Development](docs/development.md) — make targets, Polylith layout, Emacs Denote compatibility.
 - [Architecture decisions](docs/adr/README.md) — the ADR log.
+- [Architecture review](docs/architecture/README.md) — diagrams and the detailed implemented design.
 
 ## Installation
 
