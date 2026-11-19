@@ -13,6 +13,7 @@
             [denote-mono.filename.interface :as filename]
             [denote-mono.filesystem.interface :as fs]
             [denote-mono.llm-wiki.interface :as llm-wiki]
+            [denote-mono.skill.interface :as skill]
             [denote-mono.note.interface :as note]
             [denote-mono.process.interface :as process]
             [denote-mono.rename.interface :as rename]
@@ -85,6 +86,7 @@ Commands:
   config path      Print the config file path
   doctor           Check config, silos, tools, and editor
                    (--fix creates missing silo directories)
+  skill show|setup Print agent guide / install loader (--target PATH)
   completions SH   Print a completion script for bash, zsh, or fish
   help [TOPIC]     Show this text, a topic, or a command's --help
 
@@ -758,6 +760,12 @@ Batch mutations print their plan and require --yes."})
     :usage "new [OPTIONS]",
     :description "Create a note",
     :options new-options}
+   {:name "skill",
+    :usage "skill show | setup [--target PATH]",
+    :description "Print agent guidance or install its discovery loader",
+    :options [[nil "--target PATH"
+               "Skills parent directory (default ~/.agents/skills)"]],
+    :subcommands ["show" "setup"]}
    {:name "llm-wiki",
     :usage
     "llm-wiki start SOURCE | status | read FILE_OR_ID | new | update NOTE | link NOTE | finish | history SOURCE | index | log | lint [OPTIONS]",
@@ -996,6 +1004,18 @@ Batch mutations print their plan and require --yes."})
                         (apply-or-confirm [plan] (assoc options :yes true)))))
           {:exit (exit-codes :usage),
            :out (str "Unknown seq subcommand: " subcommand)})))))
+
+(defn- handle-skill
+  [{:keys [env cwd]} args]
+  (let [{:keys [options arguments errors]}
+          (tools-cli/parse-opts args [[nil "--target PATH"]])]
+    (cond errors {:exit (exit-codes :usage), :out (str/join "\n" errors)}
+          (and (= ["show"] arguments) (empty? options))
+            {:exit (exit-codes :success), :out (skill/show)}
+          (= ["setup"] arguments) {:exit (exit-codes :success),
+                                   :out (skill/setup (:target options) env cwd)}
+          :else {:exit (exit-codes :usage),
+                 :out "Usage: denote skill show | setup [--target PATH]"})))
 
 (defn- reject-flat-llm-wiki!
   [{:keys [root path], :as silo}]
@@ -1320,6 +1340,7 @@ Updated "
              (and (some #{"--help" "-h"} command-args) (command-help command))
                {:exit (exit-codes :success), :out (command-help command)}
              (= command "help") (handle-help command-args)
+             (= command "skill") (handle-skill harness command-args)
              ;; init must run before any config load: it exists to create
              ;; the config, so a missing or broken file cannot block it.
              (= command "init") (handle-init options harness command-args)
