@@ -187,6 +187,17 @@
                  (:out (command "read" (:extracted record)))))
           (value! "finish" "--run" (:id record)))))))
 
+(deftest owner-written-provenance-survives-update
+  (is (= 0 (:exit (command "index"))))
+  (let [path (str *root* "/brain/wiki/20240101T000000==1--owner.md")]
+    (spit
+      path
+      "---\ntitle: Owner\nidentifier: 20240101T000000\n---\n\nOwner text.\n\n## Sources\n\n- Written by hand.\n")
+    (value! "update" "20240101T000000"
+            "--body-file" (body-file "Owner revision."))
+    (is (str/includes? (:out (command "read" "20240101T000000"))
+                       "- Written by hand."))))
+
 (deftest raw-captures-are-immutable
   (let [first-run (value! "start" *source*)
         raw (:raw first-run)

@@ -125,18 +125,21 @@
     (throw (ex-info "Supply --body-file for update" {:type :validation})))
   (let [{:keys [path relative-path]} (note-record context ref)
         existing (fs/read-text path)
+        hand-written? (provenance/hand-written? existing)
         [front _] (index/split-front-matter :markdown-yaml existing)
         refs (distinct (concat (provenance/provenance-link-targets existing)
                                (provenance/provenance-link-targets body)
                                (source-refs context sources run)))
         clean (str/replace body #"(?ms)^## Sources\s*\n.*?(?=^## |\z)" "")]
-    (when (empty? refs)
+    (when (and (empty? refs) (not hand-written?))
       (throw (ex-info "An updated note needs provenance" {:type :validation})))
     (fs/write-text path
                    (str front
                         "\n"
                         (str/trim clean)
-                        (provenance/sources-section relative-path refs)))
+                        (or (provenance/sources-section relative-path refs)
+                            (when hand-written? "\n\n## Sources\n\n"))
+                        (when hand-written? "- Written by hand.\n")))
     {:path relative-path}))
 
 (defn link-note
