@@ -106,8 +106,6 @@ Some features use external tools when available; PDF ingest requires one:
   and `backlinks`.
 - `pdftotext` (Poppler) — required for PDF sources in `denote llm-wiki`
   ingest.
-- `pi` ([pi coding agent](https://pi.dev)) — required for `denote
-  llm-wiki` ingest, query, and `lint --deep`, which run as pi sessions.
 - `$VISUAL` / `$EDITOR` — the editor used to open notes (falls back to
   `vi`).
 
@@ -116,6 +114,13 @@ package manager is available (`brew`, `apt-get`, `dnf`, or `pacman`),
 offers to install the missing ones (`Run brew install fzf? (y/n)`). Set
 `NONINTERACTIVE=1` to skip the prompts; it then just prints the install
 commands.
+
+## Agent skill
+
+Denote does not need an internal agent or a model provider.
+Run `denote skill show` to read its agent workflow.
+Run `denote skill setup --target /path/to/skills` to install its discovery loader.
+The default target is `~/.agents/skills`. Setup refuses unrelated or modified destinations.
 
 ## Shell completions
 

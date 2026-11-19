@@ -6,7 +6,7 @@ Date: 2026-10-11
 
 ## Status
 
-Accepted
+Superseded by [21. Expose deterministic wiki commands and a live agent skill](0021-expose-deterministic-wiki-commands-and-a-live-agent-skill.md)
 
 Supersedes [12. Run the llm-wiki agent in-process with deterministic tools](0012-run-the-llm-wiki-agent-in-process-with-deterministic-tools.md)
 

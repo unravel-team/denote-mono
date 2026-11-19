@@ -2,7 +2,7 @@
 
 Date: 2026-10-11
 
-[<- Prev](0019-run-the-llm-wiki-agent-as-a-pi-session.md)
+[<- Prev](0019-run-the-llm-wiki-agent-as-a-pi-session.md) | [Next ->](0021-expose-deterministic-wiki-commands-and-a-live-agent-skill.md)
 
 ## Status
 

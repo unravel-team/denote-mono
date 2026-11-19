@@ -87,8 +87,7 @@ check-zprint:
 	zprint -c $(CLOJURE_SOURCES)
 
 # Loading the CLI entry namespace transitively compiles every brick.
-# Scoped to denote_mono files: dependencies (litellm-clj) warn too, but
-# they are not ours to fix here. Reflection that the JVM tolerates kills
+# Scoped to denote_mono files: dependency warnings are outside this workspace. Reflection that the JVM tolerates kills
 # the GraalVM native image at runtime, so warnings fail the build.
 .PHONY: check-reflection
 check-reflection:

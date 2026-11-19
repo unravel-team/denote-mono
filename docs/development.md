@@ -19,7 +19,8 @@ The repository is a [Polylith](https://polylith.gitbook.io/) workspace:
   `src/denote_mono/<name>/{interface,core}.clj`, and `test/`. Components:
   `slug`, `filename`, `file_type`, `front_matter`, `filesystem`,
   `process`, `config`, `silo`, `editor`, `search`, `rename`, `note`,
-  `sequence`, `llm_wiki` (launches the pi coding agent).
+  `sequence`, `llm_wiki` (deterministic wiki bookkeeping), and `skill`
+  (live agent guide and safe loader setup).
   Cross-component calls go through `interface` namespaces only.
 - `bases/cli` — argument parsing and rendering; all domain logic lives in
   components.

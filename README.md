@@ -22,9 +22,9 @@ from install to linked, searchable notes.
 
 - [Quickstart](docs/quickstart.md) — five minutes to linked, searchable notes.
 - [Installation](docs/installation.md) — release downloads, building from source, runtime tools, shell completions.
-- [Configuration](docs/configuration.md) — `denote init`, the config file, agent settings, silo selection.
+- [Configuration](docs/configuration.md) — `denote init`, the configuration file and silo selection.
 - [Usage](docs/usage.md) — every command in depth, with examples.
-- [LLM wiki](docs/llm-wiki.md) — an LLM distills your sources into an interlinked wiki.
+- [LLM wiki](docs/llm-wiki.md) — your agent maintains a source-backed wiki through deterministic commands.
 - [Development](docs/development.md) — make targets, Polylith layout, Emacs Denote compatibility.
 - [Architecture decisions](docs/adr/README.md) — the ADR log.
 
@@ -46,7 +46,7 @@ denote init --path ~/Documents/notes --name notes
 
 `denote init` writes `~/.config/denote-mono/config.edn`, creates the
 notes directory, and documents every other setting as commented-out
-defaults. The full config, the agent settings, and silo selection are
+defaults. The full configuration and silo selection are
 in [docs/configuration.md](docs/configuration.md).
 
 ## Usage
@@ -56,8 +56,9 @@ denote new --title "My first note" --keyword demo --keyword clojure
 denote find --keyword clojure --sort modified
 denote grep "regex"
 denote seq tree
-denote llm-wiki ingest ~/notes/paper.pdf
-denote llm-wiki query "How does X relate to Y?"
+denote skill show
+denote llm-wiki start ~/notes/paper.pdf
+denote llm-wiki status --run RUN_ID
 ```
 
 Every command is covered in [docs/usage.md](docs/usage.md); the LLM wiki
@@ -90,12 +91,16 @@ seq list|tree [SEQ] [--depth N]
 seq convert FILE... --to SCHEME [--dry-run --yes]
 seq reparent FILE PARENT-FILE [--recursive --dry-run --yes]
 seq as-parent FILE
-llm-wiki ingest SOURCE... Distill file or URL sources into the LLM wiki
-                          in a pi session; re-running continues an
-                          interrupted ingest (--fresh --print)
-llm-wiki query QUESTION   Answer from the wiki (--save files it back)
-llm-wiki lint             Wiki health checks (--fix --deep)
-llm-wiki new|finish       Used by the agent inside an ingest session
+llm-wiki start SOURCE     Preserve a source and open an ingest record
+llm-wiki status           Inspect the record (--run ID)
+llm-wiki read FILE_OR_ID  Read preserved text or a note
+llm-wiki new|update       Write notes (--body-file --source --run)
+llm-wiki link NOTE        Link to an existing note (--to ID)
+llm-wiki finish           Close the record (--run ID --remaining TEXT)
+llm-wiki history SOURCE  Inspect prior ingest evidence
+llm-wiki index|log        Maintain machine-owned files
+llm-wiki lint             Structural checks (--fix)
+skill show|setup          Agent guide / install loader (--target PATH)
 silo list|path [NAME]|doctor|new NAME --path DIR
 config show|path          Effective config (--json) / config file location
 doctor                    Health-check config, silos, tools, editor (--fix)
@@ -109,11 +114,12 @@ or after the command; the value after the command wins.
 Exit codes: `0` success, `1` failure, `2` usage, `3` validation,
 `4` collision, `5` external tool failure, `6` no match.
 
-Safety defaults: every mutation supports `--dry-run`; batch mutations
+Safety defaults: note creation and rename support `--dry-run`. Batch filename mutations
 print their plan and require `--yes`; destination collisions are detected
-before anything moves; identifier renames are guarded against breaking
-backlinks; paths resolved through a silo are canonicalized and must stay
-inside it.
+before anything moves. Identifier renames refuse to break backlinks by default.
+Paths resolved through a silo must stay inside it.
+Wiki writes are immediate and have no dry-run option.
+Denote never calls a model. See `denote skill show` for the calling agent workflow.
 
 ## Try it out
 

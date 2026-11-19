@@ -1,7 +1,7 @@
 # Configuration
 
 How to set up the config file — with `denote init` or by hand — plus the
-agent settings, how a silo is chosen for each command, and where
+silo selection for each command and where
 to look when something is off.
 
 The fastest way to a working setup is `denote init`: it writes
@@ -27,22 +27,18 @@ directories ("silos"):
 ```
 
 To use the [LLM wiki](llm-wiki.md), flag one or more silos with
-`:llm-wiki true`, pick a default, and (optionally) choose the model the
-agent runs on:
+`:llm-wiki true` and pick a default:
 
 ```clojure
 {:default-silo :notes
  :default-llm-wiki-silo :wiki
  :silos {:notes {:path "~/Documents/notes"}
          :work {:path "~/work/notes"}
-         :wiki {:path "~/Documents/llm-wiki" :llm-wiki true}}
- ;; optional; nil (the default) leaves the choice to pi
- :agent {:model "anthropic/claude-sonnet-5-5"}}
+         :wiki {:path "~/Documents/llm-wiki" :llm-wiki true}}}
 ```
 
-The wiki commands run the [pi coding agent](https://pi.dev), so
-credentials and providers are configured in pi, not here. `:tools :pi`
-holds the command that starts it, `["pi"]` by default.
+Denote has no model, provider, credential, or agent-launch configuration.
+Your calling agent supplies the reasoning. Run `denote skill show` for its workflow.
 
 `denote silo new NAME --path DIR [--llm-wiki]` adds a silo to this file
 and creates its directory. It edits the file in place and keeps your
@@ -65,5 +61,5 @@ silo containing the current directory, then `:default-silo`. The
 `:llm-wiki true`, falling back to `:default-llm-wiki-silo`.
 
 If something doesn't work, run `denote doctor`: it checks the config
-file, silo directories, external tools, editor, and the wiki agent;
+file, silo directories, external tools, and editor.
 `denote doctor --fix` creates missing silo directories.

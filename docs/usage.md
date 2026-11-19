@@ -37,7 +37,6 @@ denote find first                 # free-text match on the filename
 denote find --keyword clojure --sort modified
 denote find --json | jq .         # JSON-lines for scripting
 denote find --print0 | xargs -0 ls -l
-denote find --print0 | xargs -0 denote llm-wiki ingest
 ```
 
 Filters: `--match REGEX --keyword KW --signature SIG --title REGEX

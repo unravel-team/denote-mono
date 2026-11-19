@@ -20,3 +20,4 @@
 * [Split an LLM wiki into raw and wiki folders](0018-split-an-llm-wiki-into-raw-and-wiki-folders.md)
 * [Run the llm-wiki agent as a pi session](0019-run-the-llm-wiki-agent-as-a-pi-session.md)
 * [Keep one LLM wiki per body of work, with the default wiki as hub](0020-keep-one-llm-wiki-per-body-of-work-with-the-default-wiki-as-hub.md)
+* [Expose deterministic wiki commands and a live agent skill](0021-expose-deterministic-wiki-commands-and-a-live-agent-skill.md)
