@@ -982,7 +982,7 @@ Batch mutations print their plan and require --yes."})
                            [(rename/plan-rename file
                                                 {:signature new-sequence}
                                                 context
-                                                {})]
+                                                {:signature-only? true})]
                            (when (and (:recursive options) old-sequence)
                              (for [descendant (sequence/relative sequences
                                                                  old-sequence
@@ -994,7 +994,7 @@ Batch mutations print their plan and require --yes."})
                                                   (subs descendant
                                                         (count old-sequence)))}
                                  context
-                                 {}))))]
+                                 {:signature-only? true}))))]
                   (apply-or-confirm plans options))
                 {:exit (exit-codes :usage),
                  :out "Usage: denote seq reparent FILE PARENT-FILE"}))

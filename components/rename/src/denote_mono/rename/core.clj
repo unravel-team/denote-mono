@@ -73,7 +73,7 @@
 (defn- plan-content-change
   "Front-matter rewrite plan for the file, or nil when mode is :none, the
   type is unsupported, or nothing changes."
-  [path components changes {:keys [config front-matter-mode]}]
+  [path components changes {:keys [config front-matter-mode signature-only?]}]
   (let [mode (or front-matter-mode
                  (get-in config [:front-matter :rename-mode])
                  :sync)]
@@ -86,7 +86,12 @@
             new-meta (assoc components
                        :date (front-matter-date (:identifier components)
                                                 changes))
-            plan (front-matter/plan-rewrite type content new-meta fm-opts)]
+            plan (if signature-only?
+                   (front-matter/plan-signature type
+                                                content
+                                                (:signature components)
+                                                fm-opts)
+                   (front-matter/plan-rewrite type content new-meta fm-opts))]
         (when (or (:prepend plan) (seq (:actions plan))) plan)))))
 
 (defn plan-rename
@@ -105,11 +110,27 @@
     (let [parsed (filename/parse path)
           components (new-components parsed changes path)
           filename-opts (get-in context [:config :filename] {})
-          destination (filename/format-filename (assoc components
-                                                  :directory (:directory parsed)
-                                                  :extension (:extension
-                                                               parsed))
-                                                filename-opts)]
+          destination
+            (cond (and (:signature-only? opts) (:signature parsed))
+                    (str (:directory parsed)
+                         (str/replace-first (:basename parsed)
+                                            (str "==" (:signature parsed))
+                                            (str "==" (:signature changes))))
+                  (and (:signature-only? opts) (:identifier parsed))
+                    (let [marker (if (str/starts-with? (:basename parsed)
+                                                       (:identifier parsed))
+                                   (:identifier parsed)
+                                   (str "@@" (:identifier parsed)))]
+                      (str (:directory parsed)
+                           (str/replace-first
+                             (:basename parsed)
+                             marker
+                             (str marker "==" (:signature changes)))))
+                  :else (filename/format-filename
+                          (assoc components
+                            :directory (:directory parsed)
+                            :extension (:extension parsed))
+                          filename-opts))]
       {:source path,
        :destination destination,
        :old (select-keys parsed [:identifier :title :keywords :signature]),
@@ -119,6 +140,7 @@
                          components
                          changes
                          (assoc (select-keys context [:config])
+                           :signature-only? (:signature-only? opts)
                            :front-matter-mode (:front-matter opts))),
        :warnings []})))
 

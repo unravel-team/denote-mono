@@ -241,11 +241,37 @@
              :mode mode,
              :actions (if (seq in-file) actions [])}))))))
 
+(defn plan-signature
+  "Plan a hierarchy edit only inside a delimited front matter block."
+  [type content signature opts]
+  (when-let [header (re-find (case type
+                               :markdown-yaml
+                                 #"(?s)\A---\r?\n.*?\n---(?=\r?\n|\z)"
+                               :markdown-toml
+                                 #"(?s)\A\+\+\+\r?\n.*?\n\+\+\+(?=\r?\n|\z)"
+                               :text #"(?s)\A.*?\n-{3,}(?=\r?\n|\z)"
+                               :org #"\A(?:#\+[^\r\n]*(?:\r?\n|\z))+")
+                             content)]
+    (let [plan (plan-rewrite type header {:signature signature} opts)]
+      (assoc (dissoc plan :prepend)
+        :header-length (count header)
+        :actions (mapv (fn [action]
+                         (cond-> action
+                           (and (:new-line action)
+                                (if-let [old (:old-line action)]
+                                  (str/ends-with? old "\r")
+                                  (str/includes? header "\r\n")))
+                             (update :new-line str "\r")))
+                   (filter #(= :signature (:component %)) (:actions plan)))))))
+
 (defn apply-rewrite
   "Apply a plan from plan-rewrite to CONTENT, preserving all unrelated
   lines byte-for-byte."
-  [content {:keys [type actions prepend]}]
-  (cond prepend (str prepend content)
+  [content {:keys [type actions prepend header-length], :as plan}]
+  (cond header-length (str (apply-rewrite (subs content 0 header-length)
+                                          (dissoc plan :header-length))
+                           (subs content header-length))
+        prepend (str prepend content)
         (empty? actions) content
         :else
           (let [lines (str/split content #"\n" -1)

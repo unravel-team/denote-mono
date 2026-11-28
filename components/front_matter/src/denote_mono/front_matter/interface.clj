@@ -17,4 +17,8 @@
   [type content new-meta opts]
   (core/plan-rewrite type content new-meta opts))
 
+(defn plan-signature
+  [type content signature opts]
+  (core/plan-signature type content signature opts))
+
 (defn apply-rewrite [content plan] (core/apply-rewrite content plan))

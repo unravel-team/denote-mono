@@ -564,6 +564,27 @@
       (when (.exists (java.io.File. destination))
         (is (= "source" (slurp destination)))))))
 
+(deftest reparent-preserves-note-metadata
+  (let [parent (str *notes-root* "/20240101T000001==11--rabbit-librarian.md")
+        source (str *notes-root*
+                    "/20240102T000001==10=1--moon-library__zen_art.md")
+        destination (str/replace source "==10=1--" "==11=1--")
+        content (str
+                  "---\ntitle: \"Moon Library: A Field Guide\"\n"
+                  "tags: [\"zen\", \"art\"]\nidentifier: \"20240102T000001\"\n"
+                  "signature:  \"10=1\"\n---\n\nsignature:  \"10=1\"\n")]
+    (spit parent "Parent")
+    (spit source content)
+    (let [preview (run-cli "seq" "reparent" source parent "--dry-run")]
+      (is (zero? (:exit preview)))
+      (is (= [(str source " -> " destination)
+              "  modify signature: signature:  \"11=1\""]
+             (str/split-lines (:out preview))))
+      (is (= content (slurp source))))
+    (is (zero? (:exit (run-cli "seq" "reparent" source parent "--yes"))))
+    (is (= (str/replace-first content "\"10=1\"" "\"11=1\"")
+           (when (.exists (java.io.File. destination)) (slurp destination))))))
+
 (deftest seq-reparent-recursive-files
   (let [parent (str *notes-root* "/20250101T000000==1--parent.org")
         source (str *notes-root* "/20250102T000000==2--source.org")
