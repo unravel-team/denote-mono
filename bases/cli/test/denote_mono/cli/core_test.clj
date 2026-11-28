@@ -332,17 +332,17 @@
                        (str outside "/20250505T050505--plain-note.txt")))))))
   (testing "a plain file renamed without --title uses its original stem"
     (let [outside (temp-dir "denote-cli-outside")
-          file (str outside "/Vedang_Manerikar_Pancard.pdf")]
+          file (str outside "/Moon_Rabbit_Library_Card.pdf")]
       (spit file "content")
       (let [{:keys [exit out]} (run-cli "rename" file
-                                        "--date" "2017-09-06 11:07:31"
+                                        "--date" "2024-01-04 00:00:00"
                                         "--front-matter" "none")]
         (is (zero? exit))
-        (is (str/includes? out "20170906T110731--vedang-manerikar-pancard.pdf"))
+        (is (str/includes? out "20240104T000000--moon-rabbit-library-card.pdf"))
         (is (.exists (java.io.File.
                        (str
                          outside
-                         "/20170906T110731--vedang-manerikar-pancard.pdf")))))))
+                         "/20240104T000000--moon-rabbit-library-card.pdf")))))))
   (testing "rename-many is no longer a command"
     (is (= 2 (:exit (run-cli "rename-many" "--add-keyword" "x" "f"))))))
 
@@ -521,9 +521,11 @@
         (is (.exists (java.io.File. destination)))))))
 
 (deftest seq-reparent-file-arguments
-  (let [parent (str *notes-root* "/20260903T174127==60--threads__llm.org")
-        source (str *notes-root* "/20260924T093335--harbor.md")
-        destination (str *notes-root* "/20260924T093335==60=1--harbor.md")]
+  (let [parent (str *notes-root*
+                    "/20240105T000000==60--moon-library__fiction.org")
+        source (str *notes-root* "/20240106T000000--rabbit-librarian.md")
+        destination (str *notes-root*
+                         "/20240106T000000==60=1--rabbit-librarian.md")]
     (spit parent "parent")
     (spit source "source")
     (testing
@@ -531,7 +533,7 @@
       (let [{:keys [exit out]}
               (run-cli "seq" "reparent" source parent "--dry-run")]
         (is (zero? exit))
-        (is (str/includes? out "==60=1--harbor.md"))
+        (is (str/includes? out "==60=1--rabbit-librarian.md"))
         (is (.exists (java.io.File. source)))
         (is (not (.exists (java.io.File. destination))))))
     (testing "exactly two file arguments required"
