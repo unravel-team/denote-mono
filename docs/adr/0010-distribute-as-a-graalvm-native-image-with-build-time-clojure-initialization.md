@@ -48,3 +48,18 @@ Neutral: the `--features` flag lives in the Makefile as the single place
 native build policy is encoded; the first build without it produced a
 binary that compiled cleanly and crashed at startup, which is the failure
 mode to remember.
+
+## Release addendum: native builds on four hosts
+
+Compile the JAR and native image with the same Oracle GraalVM JDK 21 on
+each runner. Pin 21.0.11 on Linux (both architectures) and Apple Silicon.
+Pin 21.0.9 only on Intel macOS: [Oracle's release notes](https://docs.oracle.com/en/graalvm/jdk/21/docs/release-notes/)
+identify that as the last patch with Intel macOS support. The
+[archive](https://www.oracle.com/java/technologies/javase/graalvm-jdk21-archive-downloads.html)
+lists native distributions for the four targets. Do not hold the other
+three targets back to that last Intel patch. Review the pins and security
+advisories before publication; the Intel runtime cannot receive later fixes.
+
+Distribute native executables only. Build and smoke-test each on its own
+architecture. See [the release guide](../release.md) for the build and
+handoff; publication is not part of the workflow.

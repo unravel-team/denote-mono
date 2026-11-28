@@ -1,150 +1,66 @@
 ---
-name: Release native binaries
+name: Build native archives
 
-'on':
-  push:
-    tags:
-      - "v*"
+'on': workflow_dispatch
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build-native:
-    name: Build ${{ matrix.platform }} native binary
+  archive:
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-latest
-            platform: linux
-            arch: x64
-          - runner: ubuntu-24.04-arm
-            platform: linux
-            arch: arm64
-          # No macos x64: GraalVM stopped shipping macOS Intel builds
-          # after JDK 21 (21.0.9 was the last), so Intel Macs build from
-          # source instead.
           - runner: macos-15
-            platform: macos
-            arch: arm64
-
+            platform: darwin_arm64
+          - runner: macos-15-intel
+            platform: darwin_amd64
+          - runner: ubuntu-24.04-arm
+            platform: linux_arm64
+          - runner: ubuntu-24.04
+            platform: linux_amd64
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-
-      # GraalVM provides native-image only (via GRAALVM_HOME); Temurin
-      # is installed after it so JAVA_HOME and PATH point at Temurin for
-      # the JVM build steps (reflection check + uberjar).
-      - name: Set up GraalVM native-image
-        uses: graalvm/setup-graalvm@v1
-        with:
-          distribution: graalvm
-          java-version: "25"
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Set up Temurin Java
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: "25"
-
-      # Style checks (tagref/clj-kondo/zprint) are development gates and
-      # their binaries do not exist for every runner arch (zprint has no
-      # linux-arm64 build); the release build runs only the reflection
-      # check via the native-release target.
-      - name: Set up Clojure tools
-        uses: DeLaGuardo/setup-clojure@13.6.1
-        with:
-          cli: latest
-
-      - name: Build native binary
-        run: make native-release NATIVE_IMAGE="$GRAALVM_HOME/bin/native-image"
-
-      - name: Package release artifact
+          persist-credentials: false
+      - name: Verify runner and select toolchain
+        id: tools
         env:
           PLATFORM: ${{ matrix.platform }}
-          ARCH: ${{ matrix.arch }}
-          TAG: ${{ github.ref_name }}
         run: |
-          set -euo pipefail
-
-          case "$(uname -m)" in
-            x86_64|amd64) detected_arch="x64" ;;
-            arm64|aarch64) detected_arch="arm64" ;;
-            *) detected_arch="$(uname -m)" ;;
-          esac
-
-          if [ "$detected_arch" != "$ARCH" ]; then
-            printf 'Runner architecture mismatch: expected %s, got %s\n' \
-              "$ARCH" "$detected_arch" >&2
-            exit 1
-          fi
-
-          name="denote-mono-${TAG}-${PLATFORM}-${ARCH}"
-          mkdir -p "dist/${name}"
-          cp projects/denote-cli/target/denote "dist/${name}/denote"
-          cp LICENSE "dist/${name}/LICENSE"
-          chmod 755 "dist/${name}/denote"
-          cat > "dist/${name}/README-install.txt" <<EOF
-          denote-mono ${TAG} (${PLATFORM}-${ARCH})
-
-          Install:
-            install -m 755 denote ~/.local/bin/denote
-            denote --version
-
-          If ~/.local/bin is not on PATH, add it to your shell profile.
-          EOF
-
-          (cd dist && tar -czf "${name}.tar.gz" "${name}")
-
-      - name: Upload release artifact
-        uses: actions/upload-artifact@v7
+          test "$(bash scripts/release-tools.sh platform)" = "$PLATFORM"
+          echo "graal=$(bash scripts/release-tools.sh graal)" >> "$GITHUB_OUTPUT"
+          echo "cli=$(bash scripts/release-tools.sh cli)" >> "$GITHUB_OUTPUT"
+      - uses: graalvm/setup-graalvm@v1
         with:
-          name: denote-mono-${{ matrix.platform }}-${{ matrix.arch }}.tar.gz
-          path: dist/*.tar.gz
+          distribution: graalvm
+          java-version: ${{ steps.tools.outputs.graal }}
+      - uses: DeLaGuardo/setup-clojure@13.6.1
+        with:
+          cli: ${{ steps.tools.outputs.cli }}
+      # The x86 Linux runner owns the style gates for this commit. All four
+      # runners test, compile, unpack and exercise their own executable.
+      - uses: DeLaGuardo/setup-clojure@13.6.1
+        if: matrix.platform == 'linux_amd64'
+        with:
+          clj-kondo: '2026.10.26'
+          zprint: '1.3.0'
+      - name: Full checks and host archive
+        if: matrix.platform == 'linux_amd64'
+        run: |
+          cargo install tagref --version 1.13.0 --locked
+          make release
+      - name: Build and verify host archive
+        if: matrix.platform != 'linux_amd64'
+        run: bash scripts/release.sh workflow
+      - uses: actions/upload-artifact@v7
+        with:
+          name: denote-${{ github.sha }}-${{ matrix.platform }}
+          path: |
+            dist/denote_*.tar.gz
+            dist/SHA256SUMS
           if-no-files-found: error
-
-  publish-release:
-    name: Publish GitHub Release
-    runs-on: ubuntu-latest
-    needs: build-native
-    steps:
-      - name: Download packaged artifacts
-        uses: actions/download-artifact@v8
-        with:
-          path: dist
-          pattern: denote-mono-*.tar.gz
-          merge-multiple: true
-
-      - name: Generate checksums.txt
-        run: |
-          set -euo pipefail
-          cd dist
-          sha256sum *.tar.gz | sort -k 2 > checksums.txt
-          cat checksums.txt
-
-      - name: Create or update release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          if gh release view "$TAG" \
-            --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1
-          then
-            echo "Release $TAG already exists; uploading assets."
-          else
-            gh release create "$TAG" \
-              --repo "$GITHUB_REPOSITORY" \
-              --title "$TAG" \
-              --notes "Native binary release for $TAG."
-          fi
-          gh release upload "$TAG" \
-            --repo "$GITHUB_REPOSITORY" \
-            dist/*.tar.gz \
-            dist/checksums.txt \
-            --clobber
+          compression-level: 0
