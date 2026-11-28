@@ -49,7 +49,8 @@
   deep-merge it over the defaults. A missing file yields the defaults; a
   file that fails to parse throws ex-info {:type :validation} naming it."
   [{:keys [path env]}]
-  (let [path (or path (config-path env))
+  (let [implicit? (nil? path)
+        path (or path (config-path env))
         f (io/file path)]
     (if (.isFile f)
       (deep-merge default-config
@@ -60,7 +61,11 @@
                                               ": " (ex-message e))
                                          {:type :validation, :path path}
                                          e)))))
-      default-config)))
+      (if (and implicit? (not (.exists f)) (not (str/blank? (get env "HOME"))))
+        (assoc default-config
+          :default-silo :notes
+          :silos {:notes {:path "~/Documents/notes"}})
+        default-config))))
 
 (defn merge-cli
   "Deep-merge CLI-OPTS (already shaped like config) over CONFIG."

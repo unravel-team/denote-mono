@@ -1,5 +1,7 @@
 # Configuration
 
+Without a config file, notes use `~/Documents/notes`. Reading or previewing a note does not create this directory. Writing the first note creates it. This default does not select a wiki.
+
 How to set up the config file — with `denote init` or by hand — plus the
 silo selection for each command and where
 to look when something is off.

@@ -48,6 +48,18 @@
         (is (zero? exit))
         (is (str/includes? out "Usage: denote"))))))
 
+(deftest personal-root-on-first-write
+  (let [home (temp-dir "denote-personal")
+        root (java.io.File. home "Documents/notes")
+        run #(cli/run % {:env {"HOME" home}, :cwd home})]
+    (is (= 0 (:exit (run ["silo" "path"]))))
+    (is (= 3 (:exit (run ["llm-wiki" "lint"]))))
+    (is (= 0 (:exit (run ["new" "--title" "First" "--dry-run"]))))
+    (is (not (.exists root)))
+    (is (= 0 (:exit (run ["new" "--title" "First"]))))
+    (is (= 1 (count (.listFiles root))))
+    (is (not (.exists (java.io.File. home ".config"))))))
+
 (deftest jvm-update-refuses-before-config
   (spit *config-path* "[")
   (let [{:keys [exit out]} (run-cli "update" "v1.0.9")]
