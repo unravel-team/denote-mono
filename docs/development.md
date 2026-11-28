@@ -49,9 +49,9 @@ or application configuration at runtime.
 
 Without Git metadata, a HEAD commit, or complete history, packaging fails.
 It also refuses to count an enclosing repository.
-`make current-version` uses the same resolver.
+`make version` uses the same resolver.
 If the count is unavailable, it reports `1.2.0-unknown`. Source runs without the embedded resource
-still report `denote dev`. `make release-minor` and `make release-major`
+still report `denote dev`. `make minor` and `make major`
 update `VERSION` and retain their existing local jj commit workflow.
 
 `make test-version` tests the resolver with temporary repositories and source

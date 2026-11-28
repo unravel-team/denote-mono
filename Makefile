@@ -111,7 +111,7 @@ test-poly: ## Run Polylith tests
 	clojure -M:poly test
 
 .PHONY: test
-test: test-version test-install test-unit ## Run default test suite
+test: test-version test-install test-make test-unit ## Run default test suite
 
 .PHONY: test-install
 test-install: ## Exercise installation against a disposable offline release
@@ -158,6 +158,28 @@ release-notes: ## Preview release notes for the commit used by make release
 release: ## Build, verify and package the host archive without publishing
 	@bash scripts/release.sh local
 
+BINDIR ?= $(HOME)/.local/bin
+
+.PHONY: install uninstall dev clean-cache test-all test-make
+install: native ## Build and install the native executable in BINDIR
+	@install -d "$(BINDIR)"
+	@install -m 755 projects/denote-cli/target/denote "$(BINDIR)/denote"
+
+uninstall: ## Remove the denote executable from BINDIR
+	@rm -f -- "$(BINDIR)/denote"
+
+dev: ## Run from source, e.g. make dev ARGS=version
+	@clojure -M:dev -m denote-mono.cli.core $(ARGS)
+
+clean-cache: ## Remove only the project classpath cache
+	@test ! -L .cpcache
+	@rm -rf -- .cpcache
+
+test-all: test ## Run all default offline tests
+
+test-make:
+	@sh scripts/make_test.sh
+
 .PHONY: clean
 clean: ## Delete generated artifacts
 	rm -rf target/ .cpcache/ projects/*/target
@@ -176,18 +198,18 @@ define commit_version_bump
 	echo "Version is now $(1).$(2)"
 endef
 
-.PHONY: release-minor
-release-minor: ## Bump the minor version and commit the bump
+.PHONY: minor
+minor: ## Bump the minor version and commit the bump
 	@IFS=. read -r major minor < $(VERSION_FILE); \
 	$(call commit_version_bump,$$major,$$((minor + 1)))
 
-.PHONY: release-major
-release-major: ## Bump the major version (minor resets to 0) and commit the bump
+.PHONY: major
+major: ## Bump the major version (minor resets to 0) and commit the bump
 	@IFS=. read -r major minor < $(VERSION_FILE); \
 	$(call commit_version_bump,$$((major + 1)),0)
 
-.PHONY: current-version
-current-version: ## Print the HEAD version, or major.minor.0-unknown without history
+.PHONY: version
+version: ## Print the HEAD version, or major.minor.0-unknown without history
 	@bash scripts/version.sh version
 
 .PHONY: install-antq
