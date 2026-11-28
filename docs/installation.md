@@ -30,6 +30,16 @@ the archive before extraction and runs the new binary’s version check
 before replacing the old one. These checks rely on trusting the public
 GitHub release; they are not a publisher signature. macOS builds are unsigned.
 
+## Manual release download
+
+Download `SHA256SUMS` and your archive from the **same tag** on
+[GitHub Releases](https://github.com/unravel-team/denote-mono/releases).
+Use `darwin` for macOS or `linux` for Linux, and `amd64` or `arm64` for the CPU.
+For example, on Apple Silicon, hash `denote_X.Y.Z_darwin_arm64.tar.gz` with
+`shasum -a 256`. On Linux, use `sha256sum`. Stop unless the checksum file
+contains exactly one entry for that filename and the hashes match.
+Extract `denote` from the verified archive and copy it to `~/.local/bin`.
+
 ## Update a native installation
 
 Run `denote update --check` to print installed and latest versions without
