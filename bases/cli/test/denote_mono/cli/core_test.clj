@@ -577,7 +577,9 @@
     (spit source content)
     (let [preview (run-cli "seq" "reparent" source parent "--dry-run")]
       (is (zero? (:exit preview)))
-      (is (= [(str source " -> " destination)
+      (is (= [(str (.getCanonicalPath (io/file source))
+                   " -> "
+                   (.getCanonicalPath (io/file destination)))
               "  modify signature: signature:  \"11=1\""]
              (str/split-lines (:out preview))))
       (is (= content (slurp source))))
