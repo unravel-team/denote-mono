@@ -1052,11 +1052,7 @@ Batch mutations print their plan and require --yes."})
                (#{"setup" "remove" "status"} (first arguments))
                (not (and (:target options) (:project options))))
             {:exit 0,
-             :out (skill/lifecycle
-                    (first arguments)
-                    (if (:project options) ".agents/skills" (:target options))
-                    env
-                    cwd)}
+             :out (skill/lifecycle (first arguments) options env cwd)}
           :else {:exit (exit-codes :usage),
                  :out "Usage: denote skill show | setup [--target PATH]"})))
 

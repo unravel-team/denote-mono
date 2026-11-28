@@ -38,7 +38,10 @@
     (is (str/starts-with? (:out (run "status")) "Not installed:"))
     (is (zero? (:exit (run "setup"))))
     (is (str/starts-with? (:out (run "status")) "Installed:"))
-    (is (zero? (:exit (run "remove"))))
+    (let [link (.toPath (java.io.File. cwd ".claude/skills/denote"))]
+      (is (= "../../.agents/skills/denote" (str (Files/readSymbolicLink link))))
+      (is (zero? (:exit (run "remove"))))
+      (is (not (Files/isSymbolicLink link))))
     (is (not (.exists (java.io.File. cwd ".agents/skills/denote"))))
     (is (not (.exists (java.io.File. home ".agents"))))))
 

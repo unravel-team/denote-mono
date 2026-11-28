@@ -34,13 +34,23 @@
                         (= expected (slurp file)))))
                [["SKILL.md" loader] [marker ownership]])))
 
+(defn- project-link
+  [cwd]
+  (doseq [dir [".agents" ".agents/skills" ".claude" ".claude/skills"]]
+    (when (Files/isSymbolicLink (.toPath (io/file cwd dir)))
+      (throw (ex-info (str "Refusing project symlink: " dir)
+                      {:type :collision}))))
+  (.toPath (io/file cwd ".claude/skills/denote")))
+
 (defn lifecycle
-  [action target env cwd]
+  [action {:keys [project target]} env cwd]
   (let [home (get env "HOME")
-        _ (when (and (not target) (str/blank? home))
+        _ (when (and (not project) (not target) (str/blank? home))
             (throw (ex-info "HOME is unset; supply --target PATH"
                             {:type :validation})))
-        target (or target (str home "/.agents/skills"))
+        target (or target
+                   (when project ".agents/skills")
+                   (str home "/.agents/skills"))
         _ (when (str/blank? target)
             (throw (ex-info "--target must not be empty" {:type :validation})))
         target (if (or (= target "~") (str/starts-with? target "~/"))
@@ -52,19 +62,36 @@
                                         target
                                         (str cwd "/" target))))
         dest (io/file parent "denote")
-        path (.toPath dest)]
+        path (.toPath dest)
+        link (when project (project-link cwd))
+        relative (.toPath (io/file "../../.agents/skills/denote"))
+        installed? (exists-no-follow? path)
+        linked? (and project (exists-no-follow? link))
+        files (str (io/file dest "SKILL.md")
+                   ", "
+                   (io/file dest marker)
+                   (when project (str ", " link)))]
+    (when (and linked?
+               (not (and (Files/isSymbolicLink link)
+                         (= relative (Files/readSymbolicLink link))
+                         installed?)))
+      (throw (ex-info (str "Refusing unrelated project loader: " link)
+                      {:type :collision})))
     (when (and (exists-no-follow? path) (not (managed? dest)))
       (throw (ex-info (str "Refusing unrelated or modified skill destination: "
                            dest)
                       {:type :collision})))
     (case action
-      "status"
-        (str (if (exists-no-follow? path) "Installed: " "Not installed: ") dest)
+      "status" (str (cond (not installed?) "Not installed: "
+                          (and project (not linked?)) "Missing project link: "
+                          :else "Installed: ")
+                    files)
       "remove" (if (exists-no-follow? path)
-                 (do (doseq [name ["SKILL.md" marker]]
+                 (do (when linked? (Files/delete link))
+                     (doseq [name ["SKILL.md" marker]]
                        (Files/delete (.resolve path ^String name)))
                      (Files/delete path)
-                     (str "Removed: " dest))
+                     (str "Removed: " files))
                  (str "Not installed: " dest))
       "setup"
         (do (when-not (exists-no-follow? path)
@@ -85,4 +112,15 @@
                        (Files/deleteIfExists (.resolve staging "SKILL.md"))
                        (Files/deleteIfExists (.resolve staging ^String marker))
                        (Files/deleteIfExists staging)))))
-            (str "Installed denote skill loader: " dest "/SKILL.md")))))
+            (when (and project (not linked?))
+              (Files/createDirectories
+                (.getParent ^java.nio.file.Path link)
+                (make-array java.nio.file.attribute.FileAttribute 0))
+              (Files/createSymbolicLink
+                link
+                relative
+                (make-array java.nio.file.attribute.FileAttribute 0)))
+            (str (if (and installed? (or (not project) linked?))
+                   "Unchanged: "
+                   "Installed denote skill loader: ")
+                 files)))))
