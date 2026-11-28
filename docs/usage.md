@@ -55,7 +55,9 @@ llm-wiki finish           Close the record (--run ID --remaining TEXT)
 llm-wiki history SOURCE  Inspect prior ingest evidence
 llm-wiki index|log        Maintain machine-owned files
 llm-wiki lint             Structural checks (--fix)
-skill show|setup          Agent guide / install loader (--target PATH)
+version                   Print the installed version
+skill show                Print the agent guide
+skill setup|status|remove Install, inspect or remove the loader (--project | --target PATH)
 silo list|path [NAME]|doctor|new NAME --path DIR
 config show|path          Effective config (--json) / config file location
 doctor                    Health-check config, silos, tools, editor (--fix)

@@ -91,6 +91,13 @@
       (let [{:keys [exit out]} (run-cli command "--help")]
         (is (zero? exit) command)
         (is (str/includes? out (str "Usage: denote " command)) command))))
+  (testing "selected help runs even with a broken config"
+    (spit *config-path* "{")
+    (let [status (:out (run-cli "skill" "status" "--help"))
+          migrate (:out (run-cli "help" "llm-wiki" "migrate-sources"))]
+      (is (str/includes? status "--project"))
+      (is (str/includes? migrate "--old-home ABS"))
+      (is (not (str/includes? migrate "--body-file")))))
   (testing "-h works too"
     (let [{:keys [exit out]} (run-cli "new" "-h")]
       (is (zero? exit))

@@ -795,6 +795,38 @@ Batch mutations print their plan and require --yes."})
                     (map #(str "  " (:usage %) "  " (:description %))
                       command-spec))))
 
+(def ^:private selected-usage
+  {"skill" {"show" "",
+            "setup" "[--project | --target PATH]",
+            "status" "[--project | --target PATH] [--json-envelope]",
+            "remove" "[--project | --target PATH]"},
+   "llm-wiki"
+   {"start" "SOURCE",
+    "status" "--run ID",
+    "read" "FILE_OR_ID",
+    "new"
+    "--title TITLE [--body-file FILE] [--run ID] [--source REF] [--parent SEQUENCE] [--keywords LIST]",
+    "update" "NOTE --body-file FILE [--run ID] [--source REF]",
+    "link" "NOTE --to ID",
+    "finish" "--run ID [--remaining TEXT]",
+    "history" "SOURCE",
+    "index" "",
+    "log" "--operation NAME --title TITLE [--detail TEXT]",
+    "lint" "[--fix]",
+    "migrate-sources" "--old-home ABS (--dry-run | --apply)"}})
+
+(defn- selected-help
+  [command subcommand]
+  (when-let [usage (get-in selected-usage [command subcommand])]
+    (str/trimr (str "Usage: denote "
+                    command
+                    " "
+                    subcommand
+                    " "
+                    usage
+                    (when (= command "llm-wiki")
+                      "\n\nSelect a wiki with --root PATH or --silo NAME.")))))
+
 (defn- command-help
   "Per-command help text rendered from command-spec, or nil for an
   unknown command. The options summary comes from the same tables the
@@ -821,7 +853,8 @@ Batch mutations print their plan and require --yes."})
           (help-topics topic) {:exit (exit-codes :success),
                                :out (help-topics topic)}
           (command-help topic) {:exit (exit-codes :success),
-                                :out (command-help topic)}
+                                :out (or (selected-help topic (second args))
+                                         (command-help topic))}
           :else {:exit (exit-codes :usage),
                  :out (str "Unknown help topic: " topic
                            "\nTopics: " (str/join ", "
@@ -1370,7 +1403,9 @@ Updated "
              (or (nil? command) (:help options)) {:exit (exit-codes :success),
                                                   :out help-text}
              (and (some #{"--help" "-h"} command-args) (command-help command))
-               {:exit (exit-codes :success), :out (command-help command)}
+               {:exit (exit-codes :success),
+                :out (or (selected-help command (first command-args))
+                         (command-help command))}
              (and (= command "version") (= ["--json-envelope"] command-args))
                {:exit 0, :out (envelope {:version (subs (version-string) 7)})}
              (= command "help") (handle-help command-args)
