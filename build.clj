@@ -119,10 +119,14 @@
          "META-INF/native-image/denote-mono/denote-cli/resource-config.json")]
     (io/make-parents version-file)
     (spit version-file version)
+    (io/copy (io/file "install.sh")
+             (io/file project-root class-dir "denote_mono/install.sh"))
     (io/make-parents config-file)
-    (spit config-file
-          (str "{\"resources\":{\"includes\":"
-               "[{\"pattern\":\"denote_mono/version.txt\"}]}}\n"))))
+    (spit
+      config-file
+      (str
+        "{\"resources\":{\"includes\":"
+        "[{\"pattern\":\"denote_mono/version.txt\"},{\"pattern\":\"denote_mono/install.sh\"}]}}\n"))))
 
 (defn uberjar
   "Build an uberjar for the specified project."

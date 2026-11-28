@@ -48,6 +48,12 @@
         (is (zero? exit))
         (is (str/includes? out "Usage: denote"))))))
 
+(deftest jvm-update-refuses-before-config
+  (spit *config-path* "[")
+  (let [{:keys [exit out]} (run-cli "update" "v1.0.9")]
+    (is (= 1 exit))
+    (is (str/includes? out "native executable"))))
+
 (deftest per-command-help
   (testing "every command answers --help with its usage and exit 0"
     (doseq [command ["find" "grep" "backlinks" "links" "rename" "new" "seq"

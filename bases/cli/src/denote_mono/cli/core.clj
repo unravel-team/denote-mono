@@ -46,6 +46,7 @@ Global options:
 the value given after the command wins.
 
 Commands:
+  update           Check or install a native release (--check | vX.Y.Z)
   init             Create a first-run config and notes directory
                    (--path --name --llm-wiki-path --print --force)
   find [QUERY]     Find notes (filters: --match --keyword --signature
@@ -760,6 +761,11 @@ Batch mutations print their plan and require --yes."})
     :usage "new [OPTIONS]",
     :description "Create a note",
     :options new-options}
+   {:name "update",
+    :usage "update [--check | vX.Y.Z]",
+    :description
+    "Update the running native executable. Give an exact tag to downgrade.",
+    :options [[nil "--check" "Report versions without installing"]]}
    {:name "skill",
     :usage "skill show | setup [--target PATH]",
     :description "Print agent guidance or install its discovery loader",
@@ -1004,6 +1010,31 @@ Batch mutations print their plan and require --yes."})
                         (apply-or-confirm [plan] (assoc options :yes true)))))
           {:exit (exit-codes :usage),
            :out (str "Unknown seq subcommand: " subcommand)})))))
+
+(defn- handle-update
+  [args]
+  (cond
+    (not (or (empty? args)
+             (and (= 1 (count args))
+                  (or (= "--check" (first args))
+                      (re-matches #"v[0-9]+\.[0-9]+\.[0-9]+" (first args))))))
+      {:exit 2, :out "Usage: denote update [--check | vX.Y.Z]"}
+    (not= "runtime" (System/getProperty "org.graalvm.nativeimage.imagecode"))
+      {:exit 1,
+       :out
+       "Update requires the installed native executable, not a JVM or source run."}
+    :else (if-let [path (.orElse (.command (.info
+                                             (java.lang.ProcessHandle/current)))
+                                 nil)]
+            (let [target (.getCanonicalPath (io/file path))
+                  version (subs (version-string) (count "denote "))
+                  {:keys [exit out err]}
+                    (process/run
+                      (into ["/bin/sh" "-s" "--" "--update" target version]
+                            args)
+                      {:in (slurp (io/resource "denote_mono/install.sh"))})]
+              {:exit exit, :out (str/trim (str out err))})
+            {:exit 1, :out "Cannot resolve the running native executable."})))
 
 (defn- handle-skill
   [{:keys [env cwd]} args]
@@ -1340,6 +1371,7 @@ Updated "
              (and (some #{"--help" "-h"} command-args) (command-help command))
                {:exit (exit-codes :success), :out (command-help command)}
              (= command "help") (handle-help command-args)
+             (= command "update") (handle-update command-args)
              (= command "skill") (handle-skill harness command-args)
              ;; init must run before any config load: it exists to create
              ;; the config, so a missing or broken file cannot block it.

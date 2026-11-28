@@ -17,6 +17,7 @@ if [ "${1:-}" = --update ]; then
   target=$2; current=$3; shift 3
   valid_tag "v$current" || fail 'Invalid installed version.'
   [ -f "$target" ] && [ ! -L "$target" ] || fail 'Expected a regular installed file.'
+  installed=$("$target" --version) && [ "$installed" = "denote $current" ] || fail 'Install target does not report the running denote version.'
   if [ "${1:-}" = --check ]; then check=yes; shift; [ "$#" = 0 ] || fail 'Unexpected argument after --check.'; fi
 else
   target=$HOME/.local/bin/denote
