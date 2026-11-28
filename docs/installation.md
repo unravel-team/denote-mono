@@ -43,6 +43,8 @@ Extract `denote` from the verified archive and copy it to `~/.local/bin`.
 
 ## Update a native installation
 
+Installed releases check for updates at most once a day during normal use. A separate process checks for a new tag. The next command can print a notice on stderr. It never installs the update. Set `DENOTE_NO_UPDATE_CHECK=1` to disable notices. The check uses `$XDG_CACHE_HOME/denote`, or `~/.cache/denote` by default.
+
 Run `denote update --check` to print installed and latest versions without
 changing files. Run `denote update` to install the latest version, or
 `denote update v1.2.150` to select a tag. Only an explicit tag can downgrade.

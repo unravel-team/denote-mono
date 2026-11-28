@@ -8,6 +8,7 @@
             [clojure.string :as str]
             [clojure.tools.cli :as tools-cli]
             [denote-mono.cli.completions :as completions]
+            [denote-mono.cli.update-notice :as notice]
             [denote-mono.config.interface :as config]
             [denote-mono.editor.interface :as editor]
             [denote-mono.filename.interface :as filename]
@@ -1399,8 +1400,35 @@ Updated "
                  println)]
       (if (zero? exit) (emit out) (binding [*out* *err*] (emit out))))))
 
+(defn- release-notice!
+  [args]
+  (when (= "runtime" (System/getProperty "org.graalvm.nativeimage.imagecode"))
+    (let [env (System/getenv)
+          version (subs (version-string) 7)]
+      (when (notice/enabled? version env)
+        (let [dir (notice/cache-dir env)
+              {:keys [options arguments errors]}
+                (tools-cli/parse-opts args global-options :in-order true)
+              [command & more] arguments]
+          (cond (= [notice/worker-arg] args) (notice/refresh! dir notice/latest)
+                (and command
+                     (not errors)
+                     (not (:help options))
+                     (not (:version options))
+                     (not (#{"help" "version" "update" "skill" "completions"}
+                           command))
+                     (not (some #{"-h" "--help"} more)))
+                  (when-let [exe (.orElse
+                                   (.command
+                                     (.info (java.lang.ProcessHandle/current)))
+                                   nil)]
+                    (notice/show! dir version [exe notice/worker-arg]))))))))
+
 (defn -main
   [& args]
-  (let [{:keys [exit], :as result} (run args)]
-    (print-result result)
-    (System/exit exit)))
+  (try (release-notice! args) (catch Exception _ nil))
+  (if (= [notice/worker-arg] args)
+    (System/exit 0)
+    (let [{:keys [exit], :as result} (run args)]
+      (print-result result)
+      (System/exit exit))))
