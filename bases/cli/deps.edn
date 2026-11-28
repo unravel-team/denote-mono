@@ -1,5 +1,5 @@
 {:paths ["src"]
- :license {:name "GNU General Public License v3.0"
+ :license {:name "GPL-3.0-or-later"
            :url "https://www.gnu.org/licenses/gpl-3.0.txt"}
  :deps {denote-mono/config {:local/root "../../components/config"}
         denote-mono/editor {:local/root "../../components/editor"}

@@ -164,3 +164,10 @@ make test-poly  # tests via the Polylith tool (per-brick isolation)
 
 Workspace layout, component list, and the Emacs Denote compatibility
 contract are in [docs/development.md](docs/development.md).
+
+## License
+
+Copyright (C) 2026 Unravel.tech, Vedang Manerikar
+
+Denote uses the GNU General Public License, version 3 or later
+(`GPL-3.0-or-later`). See [LICENSE](LICENSE) for the full terms.

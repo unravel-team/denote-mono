@@ -11,5 +11,5 @@
     "url": "git+https://github.com/unravel-team/denote-mono.git"
   },
   "homepage": "https://github.com/unravel-team/denote-mono",
-  "license": "GPL-3.0-only"
+  "license": "GPL-3.0-or-later"
 }

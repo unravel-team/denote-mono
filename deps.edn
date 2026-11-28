@@ -93,5 +93,5 @@
    :jvm-opts ["-Dclojure.storm.instrumentOnlyPrefixes=denote-mono."
               "-Dclojure.storm.instrumentSkipRegex=.*test.*"]}},
  :deps {org.clojure/clojure {:mvn/version "1.12.5"}},
- :license {:name "GNU General Public License v3.0",
+ :license {:name "GPL-3.0-or-later",
            :url "https://www.gnu.org/licenses/gpl-3.0.txt"}}
