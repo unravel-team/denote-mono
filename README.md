@@ -120,7 +120,14 @@ print their plan and require `--yes`; destination collisions are detected
 before anything moves. Identifier renames refuse to break backlinks by default.
 Paths resolved through a silo must stay inside it.
 Wiki writes are immediate and have no dry-run option.
-Denote never calls a model. See `denote skill show` for the calling agent workflow.
+Denote never calls a model.
+
+## Agent setup
+
+Run `denote skill show` to read the agent guide. Run `denote skill setup`
+to install a small file that directs your agent to that guide. Use
+`denote skill setup --target PATH` if your agent looks for skills elsewhere.
+See the [LLM wiki guide](docs/llm-wiki.md) for the full workflow.
 
 ## Try it out
 

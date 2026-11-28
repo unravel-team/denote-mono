@@ -1,10 +1,7 @@
 {
   "name": "denote-mono",
-  "description": "Pi and Claude Code skill package for capturing conversation knowledge into denote llm-wiki.",
+  "description": "Command-line note manager and source-backed wiki.",
   "keywords": [
-    "pi-package",
-    "claude-plugin",
-    "pi",
     "skill",
     "denote",
     "llm-wiki"
@@ -14,10 +11,5 @@
     "url": "git+https://github.com/unravel-team/denote-mono.git"
   },
   "homepage": "https://github.com/unravel-team/denote-mono",
-  "license": "GPL-3.0-only",
-  "pi": {
-    "skills": [
-      "./.agents/skills"
-    ]
-  }
+  "license": "GPL-3.0-only"
 }
