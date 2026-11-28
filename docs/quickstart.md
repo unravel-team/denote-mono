@@ -6,13 +6,21 @@ below is copy-pasteable.
 ## 1. Install
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/unravel-team/denote-mono/main/install.sh | sh
+sh -c '
+  set -eu
+  f=$(mktemp)
+  cleanup() { rm -f "$f"; }
+  trap cleanup 0
+  trap "exit 1" HUP INT TERM
+  curl --disable --fail --silent --show-error --location --proto "=https" --proto-redir "=https" \
+    --output "$f" https://raw.githubusercontent.com/unravel-team/denote-mono/main/install.sh
+  sh "$f"
+'
 denote --version
 ```
 
-The script installs to `~/.local/bin` and offers to install the
-optional helper tools (`fzf`, `rg`, `fd`) at the end. Other install
-methods are in the [installation guide](installation.md).
+The script installs `~/.local/bin/denote`. Add `~/.local/bin` to your PATH
+if needed. See the [installation guide](installation.md) for optional tools.
 
 ## 2. Set up
 

@@ -7,58 +7,36 @@ and shell completions.
 ## Install script (macOS/Linux)
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/unravel-team/denote-mono/main/install.sh | sh
+sh -c '
+  set -eu
+  f=$(mktemp)
+  cleanup() { rm -f "$f"; }
+  trap cleanup 0
+  trap "exit 1" HUP INT TERM
+  curl --disable --fail --silent --show-error --location --proto "=https" --proto-redir "=https" \
+    --output "$f" https://raw.githubusercontent.com/unravel-team/denote-mono/main/install.sh
+  sh "$f"
+'
 ```
 
-The script downloads the latest release asset matching your OS and CPU,
-verifies it against `checksums.txt` when available, and installs
-`denote` to `~/.local/bin`. Release automation publishes archives named
-`denote-mono-vX.Y.Z-{linux-{arm64,x64},macos-arm64}.tar.gz`. There is no
-macos-x64 archive — GraalVM stopped shipping macOS Intel builds after
-JDK 21 — so Intel Macs build from source instead.
+The script installs `~/.local/bin/denote` for macOS or Linux on arm64 or
+amd64. It does not install helper tools or edit shell files. Add
+`~/.local/bin` to your PATH if needed. Run `denote skill setup` next.
 
-Override the version or destination like this:
+For an exact release, pass its tag to the saved installer, for example
+`sh install.sh v1.2.150`. The installer requires one SHA-256 entry in
+`SHA256SUMS` for the matching `denote_VERSION_OS_ARCH.tar.gz`. It checks
+the archive before extraction and runs the new binary’s version check
+before replacing the old one. These checks rely on trusting the public
+GitHub release; they are not a publisher signature. macOS builds are unsigned.
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/unravel-team/denote-mono/main/install.sh \
-  | VERSION=vX.Y.Z BINDIR=/usr/local/bin sh
-```
+## Update a native installation
 
-## Homebrew (macOS/Linux) — future
-
-A Homebrew tap is planned but not set up yet — use the install script
-above instead. Once the tap exists, installation will be:
-
-```sh
-brew install unravel-team/tap/denote-mono
-```
-
-The tap formula will point at the same GitHub Release archives and
-checksums as the install script.
-
-## Manual GitHub Releases download
-
-Download a native archive from
-[GitHub Releases](https://github.com/unravel-team/denote-mono/releases/latest),
-then install the binary inside it:
-
-```sh
-asset=denote-mono-vX.Y.Z-macos-arm64.tar.gz
-tar -xzf "$asset"
-install -m 755 "${asset%.tar.gz}/denote" ~/.local/bin/denote
-denote --version
-```
-
-Release assets include `checksums.txt` for SHA-256 verification. Filter it
-to the one archive you downloaded:
-
-```sh
-awk -v asset="$asset" '$2 == asset {print}' checksums.txt | shasum -a 256 -c -   # macOS
-awk -v asset="$asset" '$2 == asset {print}' checksums.txt | sha256sum -c -       # Linux
-```
-
-macOS release binaries are not signed or notarized yet, so Gatekeeper may
-show a warning until Apple Developer ID signing is added.
+Run `denote update --check` to print installed and latest versions without
+changing files. Run `denote update` to install the latest version, or
+`denote update v1.2.150` to select a tag. Only an explicit tag can downgrade.
+The update replaces the running executable, even when started through a
+symlink. Source and JVM runs cannot replace an installed binary.
 
 ## Build from source
 
@@ -109,11 +87,7 @@ Some features use external tools when available; PDF ingest requires one:
 - `$VISUAL` / `$EDITOR` — the editor used to open notes (falls back to
   `vi`).
 
-The install script checks for these at the end of a run and, when a
-package manager is available (`brew`, `apt-get`, `dnf`, or `pacman`),
-offers to install the missing ones (`Run brew install fzf? (y/n)`). Set
-`NONINTERACTIVE=1` to skip the prompts; it then just prints the install
-commands.
+Install these tools separately if you need them.
 
 ## Agent skill
 

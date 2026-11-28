@@ -32,12 +32,22 @@ from install to linked, searchable notes.
 ## Installation
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/unravel-team/denote-mono/main/install.sh | sh
+sh -c '
+  set -eu
+  f=$(mktemp)
+  cleanup() { rm -f "$f"; }
+  trap cleanup 0
+  trap "exit 1" HUP INT TERM
+  curl --disable --fail --silent --show-error --location --proto "=https" --proto-redir "=https" \
+    --output "$f" https://raw.githubusercontent.com/unravel-team/denote-mono/main/install.sh
+  sh "$f"
+'
 ```
 
-The script installs `denote` to `~/.local/bin` and offers to install the
-optional helper tools. Every other method — manual download with checksum
-verification, native binary, uberjar — is in [docs/installation.md](docs/installation.md).
+The script verifies the release checksum and installs `~/.local/bin/denote`.
+Run `denote skill setup` to install the agent guide. To check for a newer
+release, run `denote update --check`; to install it, run `denote update`.
+See [Installation](docs/installation.md) for exact versions and optional tools.
 
 ## Configuration
 
@@ -72,6 +82,7 @@ denote [--silo NAME] [--root PATH] [--config PATH] COMMAND [OPTIONS]
 denote --version | version    Print the tool version
 denote COMMAND --help         Per-command usage and options
 
+update           Check or install a native release (--check | vX.Y.Z)
 init             First-run setup: config file + notes directory
                  (--path --name --llm-wiki-path --print --force)
 find [QUERY]     Find notes (--match --keyword --signature --title --id;

@@ -1,260 +1,70 @@
-#!/usr/bin/env sh
+#!/bin/sh
 set -eu
 
-REPO="${REPO:-unravel-team/denote-mono}"
-VERSION="${VERSION:-${1:-latest}}"
-PREFIX="${PREFIX:-$HOME/.local}"
-BINDIR="${BINDIR:-$PREFIX/bin}"
-BIN_NAME="${BIN_NAME:-denote}"
-
-need() {
-  if ! command -v "$1" >/dev/null 2>&1; then
-    echo "error: $1 is required" >&2
-    exit 1
-  fi
+fail() { printf 'denote: %s\n' "$*" >&2; exit 1; }
+get() {
+  curl --disable --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 600 "$@"
+}
+valid_tag() {
+  case $1 in *[!v0-9.]*) return 1 ;; esac
+  printf '%s\n' "$1" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
 }
 
-api_curl() {
-  if [ -n "${GITHUB_TOKEN:-}" ]; then
-    curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" "$@"
-  else
-    curl -fsSL "$@"
-  fi
-}
-
-verify_checksum() {
-  archive=$1
-  asset=$2
-  checksum_url=$3
-  checksum_file=$4
-
-  if ! curl -fsSL -o "$checksum_file" "$checksum_url" 2>/dev/null; then
-    echo "warning: checksums.txt unavailable; skipping verification" >&2
-    return 0
-  fi
-
-  expected="$(awk -v asset="$asset" '$2 == asset {print $1; exit}' "$checksum_file")"
-  if [ -z "$expected" ]; then
-    echo "warning: no checksum entry for $asset; skipping verification" >&2
-    return 0
-  fi
-
-  if ! actual="$(sha256 "$archive")"; then
-    echo "warning: sha256sum/shasum not found; skipping checksum verification" >&2
-    return 0
-  fi
-
-  if [ "$actual" != "$expected" ]; then
-    echo "error: checksum mismatch for $asset" >&2
-    echo "expected: $expected" >&2
-    echo "actual:   $actual" >&2
-    exit 1
-  fi
-
-  echo "Checksum verified."
-}
-
-detect_os() {
-  case "$(uname -s)" in
-    Darwin) echo macos ;;
-    Linux) echo linux ;;
-    *)
-      echo "error: unsupported OS: $(uname -s)" >&2
-      exit 1
-      ;;
-  esac
-}
-
-detect_arch() {
-  case "$(uname -m)" in
-    x86_64|amd64) echo x64 ;;
-    arm64|aarch64) echo arm64 ;;
-    *)
-      echo "error: unsupported architecture: $(uname -m)" >&2
-      exit 1
-      ;;
-  esac
-}
-
-sha256() {
-  if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "$1" | awk '{print $1}'
-  elif command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 "$1" | awk '{print $1}'
-  else
-    return 1
-  fi
-}
-
-# Optional runtime tools: denote works without them, but they unlock
-# interactive selection (fzf), faster search (rg, fd), and PDF ingest
-# (pdftotext). See "Runtime tools" in docs/installation.md.
-tool_hint() {
-  case "$1" in
-    fzf) echo "interactive selection for 'denote find' and 'denote grep'" ;;
-    rg) echo "faster 'denote grep' (ripgrep)" ;;
-    fd) echo "faster file listing" ;;
-    pdftotext) echo "PDF ingest for 'denote llm-wiki' (poppler)" ;;
-  esac
-}
-
-tool_present() {
-  case "$1" in
-    # Debian/Ubuntu package fd-find installs the binary as fdfind
-    fd) command -v fd >/dev/null 2>&1 || command -v fdfind >/dev/null 2>&1 ;;
-    *) command -v "$1" >/dev/null 2>&1 ;;
-  esac
-}
-
-detect_pkg_manager() {
-  if command -v brew >/dev/null 2>&1; then
-    echo brew
-  elif command -v apt-get >/dev/null 2>&1; then
-    echo apt-get
-  elif command -v dnf >/dev/null 2>&1; then
-    echo dnf
-  elif command -v pacman >/dev/null 2>&1; then
-    echo pacman
-  fi
-}
-
-pkg_name() {
-  tool=$1
-  manager=$2
-  case "$tool" in
-    fzf) echo fzf ;;
-    rg) echo ripgrep ;;
-    fd)
-      case "$manager" in
-        apt-get|dnf) echo fd-find ;;
-        *) echo fd ;;
-      esac
-      ;;
-    pdftotext)
-      case "$manager" in
-        apt-get|dnf) echo poppler-utils ;;
-        *) echo poppler ;;
-      esac
-      ;;
-  esac
-}
-
-install_cmd() {
-  manager=$1
-  pkg=$2
-  sudo_prefix="sudo "
-  if [ "$(id -u)" = "0" ]; then
-    sudo_prefix=""
-  fi
-  case "$manager" in
-    brew) echo "brew install $pkg" ;;
-    apt-get) echo "${sudo_prefix}apt-get install -y $pkg" ;;
-    dnf) echo "${sudo_prefix}dnf install -y $pkg" ;;
-    pacman) echo "${sudo_prefix}pacman -S --noconfirm $pkg" ;;
-  esac
-}
-
-offer_optional_tools() {
-  missing=""
-  for tool in fzf rg fd pdftotext; do
-    tool_present "$tool" || missing="$missing $tool"
-  done
-  if [ -z "$missing" ]; then
-    return 0
-  fi
-
-  echo ""
-  echo "Optional tools that improve denote are missing:"
-  for tool in $missing; do
-    echo "  $tool - $(tool_hint "$tool")"
-  done
-
-  manager="$(detect_pkg_manager)"
-  if [ -z "$manager" ]; then
-    echo "No supported package manager found (brew/apt-get/dnf/pacman);" \
-      "install them manually if you want them."
-    return 0
-  fi
-
-  # stdin is the script itself under `curl | sh`, so prompt via /dev/tty.
-  if [ -n "${NONINTERACTIVE:-}" ] || ! (exec </dev/tty) 2>/dev/null; then
-    echo "To install them:"
-    for tool in $missing; do
-      echo "  $(install_cmd "$manager" "$(pkg_name "$tool" "$manager")")"
-    done
-    return 0
-  fi
-
-  for tool in $missing; do
-    cmd="$(install_cmd "$manager" "$(pkg_name "$tool" "$manager")")"
-    printf 'Run %s? (y/n) ' "$cmd"
-    read -r answer </dev/tty || answer=n
-    case "$answer" in
-      y|Y|yes|YES) $cmd || echo "warning: failed to install $tool; continuing" >&2 ;;
-      *) echo "Skipped $tool." ;;
-    esac
-  done
-}
-
-need curl
-need tar
-need awk
-need mktemp
-
-os="${OS:-$(detect_os)}"
-arch="${ARCH:-$(detect_arch)}"
-
-if [ "$VERSION" = "latest" ]; then
-  tag="$(api_curl "https://api.github.com/repos/$REPO/releases/latest" \
-    | awk -F '"' '/"tag_name"[[:space:]]*:/ {print $4; exit}')"
-  if [ -z "$tag" ]; then
-    echo "error: could not resolve latest release for $REPO" >&2
-    exit 1
-  fi
+current=
+check=no
+if [ "${1:-}" = --update ]; then
+  # Supplied by the native CLI: canonical process path and embedded version.
+  target=$2; current=$3; shift 3
+  valid_tag "v$current" || fail 'Invalid installed version.'
+  [ -f "$target" ] && [ ! -L "$target" ] || fail 'Expected a regular installed file.'
+  if [ "${1:-}" = --check ]; then check=yes; shift; [ "$#" = 0 ] || fail 'Unexpected argument after --check.'; fi
 else
-  tag="$VERSION"
-  case "$tag" in
-    v*) ;;
-    *) tag="v$tag" ;;
-  esac
+  target=$HOME/.local/bin/denote
 fi
-
-asset="denote-mono-${tag}-${os}-${arch}.tar.gz"
-base_url="https://github.com/${REPO}/releases/download/${tag}"
-
-tmp="$(mktemp -d "${TMPDIR:-/tmp}/denote-mono.XXXXXX")"
-cleanup() {
-  rm -rf "$tmp"
-}
-trap cleanup EXIT INT TERM
-
-archive="$tmp/$asset"
-echo "Downloading $asset from $REPO..."
-curl -fsSL -o "$archive" "$base_url/$asset"
-
-checksum_file="$tmp/checksums.txt"
-verify_checksum "$archive" "$asset" "$base_url/checksums.txt" "$checksum_file"
-
-tar -xzf "$archive" -C "$tmp"
-bin_path="$tmp/${asset%.tar.gz}/denote"
-if [ ! -f "$bin_path" ]; then
-  echo "error: archive did not contain $bin_path" >&2
-  exit 1
-fi
-
-mkdir -p "$BINDIR"
-if command -v install >/dev/null 2>&1; then
-  install -m 755 "$bin_path" "$BINDIR/$BIN_NAME"
+[ "$#" -le 1 ] || fail 'Expected at most one release tag: vMAJOR.MINOR.PATCH.'
+releases=https://github.com/unravel-team/denote-mono/releases
+if [ "$#" = 1 ]; then
+  tag=$1
 else
-  cp "$bin_path" "$BINDIR/$BIN_NAME"
-  chmod 755 "$BINDIR/$BIN_NAME"
+  url=$(get --head --output /dev/null --write-out '%{url_effective}' "$releases/latest") || fail 'Cannot resolve latest release.'
+  case $url in "$releases/tag/"*) tag=${url#"$releases/tag/"} ;; *) fail 'Unexpected latest release URL.' ;; esac
 fi
-
-echo "Installed $BINDIR/$BIN_NAME"
-case ":$PATH:" in
-  *":$BINDIR:"*) ;;
-  *) echo "Add $BINDIR to PATH to run $BIN_NAME from any directory." ;;
-esac
-"$BINDIR/$BIN_NAME" --version || true
-
-offer_optional_tools
+valid_tag "$tag" || fail 'Expected a release tag such as v1.2.3.'
+version=${tag#v}
+if [ -n "$current" ]; then
+  printf 'Installed: v%s; requested: %s\n' "$current" "$tag"
+  [ "$check" = no ] || exit 0
+  [ "$version" != "$current" ] || exit 0
+  if [ "$#" = 0 ]; then
+    awk -v a="$version" -v b="$current" 'BEGIN {
+      split(a,x,"[.]"); split(b,y,"[.]"); for(i=1;i<=3;i++) {
+        if(length(x[i])!=length(y[i])) exit !(length(x[i])>length(y[i]));
+        if(x[i]"."!=y[i]".") exit !(x[i]"." > y[i]".");
+      }
+    }' || fail 'Refusing an implicit downgrade. Specify the older tag explicitly.'
+  fi
+fi
+case $(uname -s) in Darwin) os=darwin ;; Linux) os=linux ;; *) fail 'Unsupported operating system.' ;; esac
+case $(uname -m) in arm64|aarch64) arch=arm64 ;; x86_64|amd64) arch=amd64 ;; *) fail 'Unsupported CPU.' ;; esac
+asset=denote_${version}_${os}_${arch}.tar.gz
+[ ! -d "$target" ] || fail 'Install target is a directory.'
+dir=$(dirname "$target")
+mkdir -p "$dir"
+work=$(mktemp -d "$dir/.denote-install.XXXXXXXX")
+trap 'rm -rf "$work"' 0
+trap 'exit 1' HUP INT TERM
+for name in SHA256SUMS "$asset"; do
+  get --output "$work/$name" "$releases/download/$tag/$name" || fail "Cannot download $name for $tag."
+done
+expected=$(awk -v asset="$asset" '$2==asset {n++; hash=$1; if(NF!=2 || length(hash)!=64 || hash~/[^0-9a-f]/) bad=1} END {if(n!=1 || bad) exit 1; print hash}' "$work/SHA256SUMS") || fail "Expected exactly one SHA256SUMS entry for $asset."
+if command -v sha256sum >/dev/null 2>&1; then
+  actual=$(sha256sum < "$work/$asset")
+else
+  actual=$(shasum -a 256 < "$work/$asset") || fail 'Cannot compute SHA-256.'
+fi
+[ "${actual%% *}" = "$expected" ] || fail "Checksum mismatch for $asset."
+tar -xzOf "$work/$asset" denote > "$work/denote"
+chmod 755 "$work/denote"
+reported=$("$work/denote" --version) && [ "$reported" = "denote $version" ] || fail 'Downloaded executable failed its version check.'
+mv -f "$work/denote" "$target"
+printf 'Installed %s at %s\nNext: denote skill setup\n' "$tag" "$target"
