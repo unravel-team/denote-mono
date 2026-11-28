@@ -6,7 +6,7 @@ version=$2
 work=$(mktemp -d "$(dirname "$bin")/smoke.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/home"
-run() { env -i HOME="$work/home" XDG_CONFIG_HOME="$work/home/config" PATH="$PATH" "$bin" "$@"; }
+run() { env -i DENOTE_NO_UPDATE_CHECK=1 HOME="$work/home" XDG_CONFIG_HOME="$work/home/config" PATH="$PATH" "$bin" "$@"; }
 actual=$(run --version)
 [[ $actual == "denote $version" ]] || { echo "Expected denote $version, got $actual" >&2; exit 1; }
 run init --path "$work/notes" --llm-wiki-path "$work/wiki"

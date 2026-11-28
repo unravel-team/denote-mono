@@ -44,7 +44,7 @@
         stop (io/file dir "stop")]
     (spit
       (io/file dir "slow.sh")
-      "i=0; while [ ! -f \"$1/stop\" ] && [ $i -lt 20 ]; do sleep 1; i=$((i+1)); done; exit 1\n")
+      "touch \"$1/started\"; i=0; while [ ! -f \"$1/stop\" ] && [ $i -lt 20 ]; do sleep 1; i=$((i+1)); done; exit 1\n")
     (let [proc (.start (ProcessBuilder.
                          ^java.util.List
                          [(str (io/file (System/getProperty "java.home")
@@ -56,4 +56,5 @@
       (try (is (.waitFor proc 30 TimeUnit/SECONDS))
            (is (= "done\n" (deref stdout 2000 :open)))
            (is (= "" (deref stderr 2000 :open)))
+           (is (.exists (io/file dir "started")))
            (finally (spit stop "done") (.destroy proc))))))
