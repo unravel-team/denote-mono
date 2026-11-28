@@ -129,6 +129,7 @@
   [opts]
   (let [{:keys [project-root uber-file class-dir version], :as build-opts}
           (uber-opts opts)]
+    (b/delete {:path (str project-root "/" class-dir)})
     (write-version-resources project-root class-dir version)
     (b/with-project-root project-root
                          (bb/uber build-opts)

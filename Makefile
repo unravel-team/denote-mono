@@ -91,8 +91,8 @@ check-zprint:
 # the GraalVM native image at runtime, so warnings fail the build.
 .PHONY: check-reflection
 check-reflection:
-	@warnings=$$(clojure -M:dev -e "(set! *warn-on-reflection* true) (require 'denote-mono.cli.core)" 2>&1 >/dev/null | grep "Reflection warning, denote_mono" || true); \
-	if [ -n "$$warnings" ]; then echo "$$warnings"; exit 1; fi
+	@output=$$(clojure -M:dev -e "(set! *warn-on-reflection* true) (require 'denote-mono.cli.core)" 2>&1) || { echo "$$output" >&2; exit 1; }; \
+	if grep 'Reflection warning, denote_mono' <<< "$$output"; then exit 1; fi
 
 .PHONY: check
 check: check-tagref check-cljkondo check-zprint check-reflection ## Check lint/static analysis/formatting
@@ -135,7 +135,7 @@ NATIVE_IMAGE ?= $(or $(shell command -v native-image 2>/dev/null),$(lastword $(w
 .PHONY: native-image
 native-image:
 	@test -n "$(NATIVE_IMAGE)" || { echo "native-image not found; install GraalVM or set NATIVE_IMAGE"; exit 1; }
-	$(NATIVE_IMAGE) -jar $$(ls -t projects/denote-cli/target/denote-cli-*-standalone.jar | head -1) \
+	$(NATIVE_IMAGE) -march=compatibility -jar "projects/denote-cli/target/denote-cli-$$(bash scripts/version.sh build-version)-standalone.jar" \
 	  -o projects/denote-cli/target/denote \
 	  --features=clj_easy.graal_build_time.InitClojureClasses \
 	  --initialize-at-build-time=com.fasterxml.jackson \
@@ -146,12 +146,9 @@ native-image:
 .PHONY: native
 native: build native-image ## Build a native binary with GraalVM native-image
 
-# Release CI builds on runners without zprint/clj-kondo/tagref (zprint has
-# no linux-arm64 binary), so only the reflection check runs: it is the one
-# check that gates a working native binary rather than code style.
-.PHONY: native-release
-native-release: check-reflection uberjar native-image ## Native binary with reflection check only (release CI)
-	@echo "Native binary: projects/denote-cli/target/denote"
+.PHONY: release
+release: ## Build, verify and package the host archive without publishing
+	@bash scripts/release.sh local
 
 .PHONY: clean
 clean: ## Delete generated artifacts
