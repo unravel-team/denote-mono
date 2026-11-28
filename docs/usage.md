@@ -18,6 +18,61 @@ denote seq --help
 `denote help config|silos|links|sequences` prints a short explainer on
 each topic; `denote help COMMAND` is the same as `COMMAND --help`.
 
+## Command reference
+
+```text
+denote [--silo NAME] [--root PATH] [--config PATH] COMMAND [OPTIONS]
+denote --version | version    Print the tool version
+denote COMMAND --help         Per-command usage and options
+
+update           Check or install a native release (--check | vX.Y.Z)
+init             First-run setup: config file + notes directory
+                 (--path --name --llm-wiki-path --print --force)
+find [QUERY]     Find notes (--match --keyword --signature --title --id;
+                 --sort identifier|title|keywords|signature|modified|random;
+                 output: --json --edn --print0)
+grep QUERY       Regex search of note contents
+backlinks ID|F   Notes linking to the given note
+links FILE_OR_ID Outgoing denote: links of a note
+new              Create a note (--title --keyword... --signature --id
+                 --date --type --subdir --dry-run --reuse-empty)
+rename FILE      Rename any file into Denote form (--title --keyword
+                 --signature --id --date; empty string removes a component;
+                 --front-matter sync|update-existing|add|none;
+                 --break-links overrides the backlink guard; --dry-run)
+seq next parent|child SEQ|sibling SEQ
+seq new parent|child SEQ|sibling SEQ [new options]
+seq list|tree [SEQ] [--depth N]
+seq convert FILE... --to SCHEME [--dry-run --yes]
+seq reparent FILE PARENT-FILE [--recursive --dry-run --yes]
+seq as-parent FILE
+llm-wiki start SOURCE     Preserve a source and open an ingest record
+llm-wiki status           Inspect the record (--run ID)
+llm-wiki read FILE_OR_ID  Read preserved text or a note
+llm-wiki new|update       Write notes (--body-file --source --run)
+llm-wiki link NOTE        Link to an existing note (--to ID)
+llm-wiki finish           Close the record (--run ID --remaining TEXT)
+llm-wiki history SOURCE  Inspect prior ingest evidence
+llm-wiki index|log        Maintain machine-owned files
+llm-wiki lint             Structural checks (--fix)
+skill show|setup          Agent guide / install loader (--target PATH)
+silo list|path [NAME]|doctor|new NAME --path DIR
+config show|path          Effective config (--json) / config file location
+doctor                    Health-check config, silos, tools, editor (--fix)
+completions bash|zsh|fish
+help [TOPIC]              Topics: config, silos, links, sequences
+```
+
+Exit codes: `0` success, `1` failure, `2` usage, `3` validation,
+`4` collision, `5` external tool failure, `6` no match.
+
+Safety defaults: note creation and rename support `--dry-run`. Batch filename mutations
+print their plan and require `--yes`; destination collisions are detected
+before anything moves. Identifier renames refuse to break backlinks by default.
+Paths resolved through a silo must stay inside it.
+Wiki writes are immediate and have no dry-run option.
+Denote never calls a model.
+
 ## Create notes
 
 ```sh

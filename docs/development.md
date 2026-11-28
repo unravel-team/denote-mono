@@ -4,8 +4,8 @@ The make targets, the Polylith workspace layout, and the Emacs Denote
 compatibility contract.
 
 ```text
-make test       # unit tests via cognitect test-runner (all bricks)
-make check      # tagref + clj-kondo + zprint
+make test       # version checks, offline install tests, unit tests for all bricks
+make check      # tagref, clj-kondo, zprint, and reflection checks
 make format     # zprint, in place
 make build      # check + uberjar
 make native     # uberjar + GraalVM native binary
@@ -40,17 +40,17 @@ behavior in `slug`, `filename`, `file_type`, `front_matter`, or
 
 ## Versioning
 
-`VERSION` holds only the major.minor release line, currently `1.1`.
+`VERSION` holds only the major.minor release line, currently `1.2`.
 `scripts/version.sh build-version` adds the count from `git rev-list --count HEAD`.
 In a colocated jj checkout, Git HEAD is the parent of the working change.
 Local edits add no suffix. `build.clj` embeds this full version in the jar
-and native binary, so `denote --version` prints `denote 1.1.N` without Git
+and native binary, so `denote --version` prints `denote 1.2.N` without Git
 or application configuration at runtime.
 
 Without Git metadata, a HEAD commit, or complete history, packaging fails.
 It also refuses to count an enclosing repository.
 `make current-version` uses the same resolver.
-If the count is unavailable, it reports `1.1.0-unknown`. Source runs without the embedded resource
+If the count is unavailable, it reports `1.2.0-unknown`. Source runs without the embedded resource
 still report `denote dev`. `make release-minor` and `make release-major`
 update `VERSION` and retain their existing local jj commit workflow.
 
@@ -60,5 +60,7 @@ shallow history, enclosing repositories, and invalid release metadata.
 These rules update the version format and history assumptions in
 [ADR 11](adr/0011-compute-the-version-at-build-time-and-embed-it-as-a-resource.md).
 The resource format and native-image inclusion mechanism stay unchanged.
+
+See [Release](release.md) for `make release`, `make release-notes`, and publication.
 
 Architecture decisions are recorded in [adr](adr/README.md).
