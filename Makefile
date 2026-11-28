@@ -150,6 +150,10 @@ native-image:
 .PHONY: native
 native: build native-image ## Build a native binary with GraalVM native-image
 
+.PHONY: release-notes
+release-notes: ## Preview release notes for the commit used by make release
+	@bash scripts/release-notes.sh
+
 .PHONY: release
 release: ## Build, verify and package the host archive without publishing
 	@bash scripts/release.sh local
