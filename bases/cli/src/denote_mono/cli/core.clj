@@ -31,7 +31,7 @@
    :tool 5,
    :no-match 6})
 
-(def help-text
+(def ^:private help-template
   "denote - Denote-style note management from the command line
 
 Usage: denote [GLOBAL-OPTIONS] COMMAND [OPTIONS]
@@ -46,51 +46,7 @@ Global options:
 the value given after the command wins.
 
 Commands:
-  update           Check or install a native release (--check | vX.Y.Z)
-  init             Create a first-run config and notes directory
-                   (--path --name --llm-wiki-path --print --force)
-  find [QUERY]     Find notes (filters: --match --keyword --signature
-                   --title --id; output: --sort --json --edn --print0).
-                   On a terminal fzf selects interactively: Enter opens
-                   the selection in $EDITOR, Ctrl-P prints it instead
-  grep QUERY       Search note contents (rg-accelerated when available).
-                   On a terminal fzf selects: Enter opens, Ctrl-P prints
-  backlinks ID|F   Notes linking to the given note
-  links FILE_OR_ID Outgoing denote: links of a note
-  rename FILE      Rename any file into Denote form (--title --keyword
-                   --signature --id --date --front-matter MODE
-                   --break-links --dry-run --yes)
-  new              Create a note (--title --keyword --signature --id
-                   --date --type --subdir --dry-run --reuse-empty)
-  seq next parent|child SEQ|sibling SEQ
-  seq new parent|child SEQ|sibling SEQ [new options]
-  seq list [SEQ] [--depth N]
-  seq tree [SEQ] [--depth N]
-  seq convert FILE... --to SCHEME [--dry-run --yes]
-  seq reparent FILE PARENT-FILE [--recursive --dry-run --yes]
-  seq as-parent FILE [--dry-run]
-  llm-wiki start SOURCE   Preserve source and open an explicit ingest record
-  llm-wiki status         Inspect ingest state (--run ID)
-  llm-wiki read FILE|ID   Read a contained raw source or wiki note
-  llm-wiki new|update     Write notes (--title --body-file --source --run)
-  llm-wiki link NOTE      Link to an existing note (--to ID)
-  llm-wiki finish         Close an ingest (--run ID --remaining TEXT)
-  llm-wiki history SOURCE Show prior ingest evidence
-  llm-wiki index|log      Maintain the index and activity log
-  llm-wiki migrate-sources --old-home ABS (--dry-run|--apply)
-  llm-wiki lint           Structural wiki checks (--fix)
-  silo list        List configured silos
-  silo path [NAME] Print the path of a silo
-  silo doctor      Check that configured silos exist
-  silo new NAME    Add a silo to the config and create it
-                   (--path DIR --llm-wiki)
-  config show      Print the effective config as EDN (--json)
-  config path      Print the config file path
-  doctor           Check config, silos, tools, and editor
-                   (--fix creates missing silo directories)
-  skill show|setup Print agent guide / install loader (--target PATH)
-  completions SH   Print a completion script for bash, zsh, or fish
-  help [TOPIC]     Show this text, a topic, or a command's --help
+%s
 
 Configuration:
   Run 'denote init' for first-run setup: it writes config.edn under
@@ -735,10 +691,21 @@ Batch mutations print their plan and require --yes."})
   [[nil "--fix" "Create missing silo directories"]
    [nil "--config PATH" "Config file path"]])
 
+(def ^:private skill-options
+  [[nil "--target PATH" "Use this skills parent directory"]
+   [nil "--project"
+    "Use this project's .agents and .claude skill directories"]])
+
+(def ^:private skill-usage
+  "skill show | setup|status|remove [--project | --target PATH]")
+
 (def ^:private command-spec
   "Command surface used for dispatch documentation, per-command --help,
   and completion scripts."
-  [{:name "init",
+  [{:name "version",
+    :usage "version",
+    :description "Print the installed version"}
+   {:name "init",
     :usage "init [OPTIONS]",
     :description "Create a first-run config and notes directory",
     :options init-options}
@@ -772,11 +739,10 @@ Batch mutations print their plan and require --yes."})
     "Update the running native executable. Give an exact tag to downgrade.",
     :options [[nil "--check" "Report versions without installing"]]}
    {:name "skill",
-    :usage "skill show | setup [--target PATH]",
-    :description "Print agent guidance or install its discovery loader",
-    :options [[nil "--target PATH"
-               "Skills parent directory (default ~/.agents/skills)"]],
-    :subcommands ["show" "setup"]}
+    :usage skill-usage,
+    :description "Inspect, install or remove the agent loader",
+    :options skill-options,
+    :subcommands ["show" "setup" "status" "remove"]}
    {:name "llm-wiki",
     :usage
     "llm-wiki start SOURCE | status | read FILE_OR_ID | new | update NOTE | link NOTE | finish | history SOURCE | index | log | lint | migrate-sources [OPTIONS]",
@@ -813,6 +779,12 @@ Batch mutations print their plan and require --yes."})
     :description "Show help for a topic or command",
     :options [],
     :subcommands ["config" "links" "sequences" "silos"]}])
+
+(def help-text
+  (format help-template
+          (str/join "\n"
+                    (map #(str "  " (:usage %) "  " (:description %))
+                      command-spec))))
 
 (defn- command-help
   "Per-command help text rendered from command-spec, or nil for an
@@ -1043,18 +1015,17 @@ Batch mutations print their plan and require --yes."})
 
 (defn- handle-skill
   [{:keys [env cwd]} args]
-  (let [{:keys [options arguments errors]}
-          (tools-cli/parse-opts args [[nil "--target PATH"] [nil "--project"]])]
+  (let [{:keys [options arguments errors]} (tools-cli/parse-opts args
+                                                                 skill-options)]
     (cond errors {:exit (exit-codes :usage), :out (str/join "\n" errors)}
           (and (= ["show"] arguments) (empty? options))
             {:exit (exit-codes :success), :out (skill/show)}
           (and (= 1 (count arguments))
                (#{"setup" "remove" "status"} (first arguments))
                (not (and (:target options) (:project options))))
-            {:exit 0,
-             :out (skill/lifecycle (first arguments) options env cwd)}
+            {:exit 0, :out (skill/lifecycle (first arguments) options env cwd)}
           :else {:exit (exit-codes :usage),
-                 :out "Usage: denote skill show | setup [--target PATH]"})))
+                 :out (str "Usage: denote " skill-usage)})))
 
 (defn- reject-flat-llm-wiki!
   [{:keys [root path], :as silo}]
@@ -1374,7 +1345,8 @@ Updated "
          [command & command-args] arguments]
      (try
        (cond errors {:exit (exit-codes :usage), :out (str/join "\n" errors)}
-             (or (:version options) (= "version" command))
+             (or (:version options)
+                 (and (= "version" command) (empty? command-args)))
                {:exit (exit-codes :success), :out (version-string)}
              (or (nil? command) (:help options)) {:exit (exit-codes :success),
                                                   :out help-text}

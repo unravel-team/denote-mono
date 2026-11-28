@@ -57,7 +57,8 @@
 (deftest per-command-help
   (testing "every command answers --help with its usage and exit 0"
     (doseq [command ["find" "grep" "backlinks" "links" "rename" "new" "seq"
-                     "llm-wiki" "silo" "completions"]]
+                     "llm-wiki" "silo" "completions" "version" "skill"
+                     "update"]]
       (let [{:keys [exit out]} (run-cli command "--help")]
         (is (zero? exit) command)
         (is (str/includes? out (str "Usage: denote " command)) command))))
