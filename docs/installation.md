@@ -28,7 +28,8 @@ For an exact release, pass its tag to the saved installer, for example
 `SHA256SUMS` for the matching `denote_VERSION_OS_ARCH.tar.gz`. It checks
 the archive before extraction and runs the new binary’s version check
 before replacing the old one. These checks rely on trusting the public
-GitHub release; they are not a publisher signature. macOS builds are unsigned.
+GitHub release. They are not a publisher signature. macOS builds are unsigned.
+Linux binaries need glibc 2.39 or newer (Ubuntu 24.04 or equivalent).
 
 ## Manual release download
 
@@ -50,8 +51,10 @@ symlink. Source and JVM runs cannot replace an installed binary.
 
 ## Build from source
 
-Requires Java 11+, the
-[Clojure CLI](https://clojure.org/guides/install_clojure), and GNU make:
+The release build uses the JDK in Oracle GraalVM 21, the
+[Clojure CLI](https://clojure.org/guides/install_clojure), and GNU make.
+See [Release](release.md) for the tested tool versions and check tools.
+A binary install does not need Java.
 
 ```sh
 git clone https://github.com/unravel-team/denote-mono.git
@@ -61,12 +64,10 @@ make test
 
 ## Build a native binary from source
 
-A self-contained ~20 MB executable with ~10 ms startup. You need GraalVM
-with `native-image`:
+Use `java` and `native-image` from the same GraalVM JDK. Put that JDK's
+`bin` directory on your `PATH`, then build and install the executable:
 
 ```sh
-brew install --cask graalvm-jdk    # or unpack a GraalVM under ~/.local/share/graalvm
-
 make native
 install -m 755 projects/denote-cli/target/denote ~/.local/bin/denote
 denote --version
@@ -75,7 +76,7 @@ denote --version
 `make native` finds `native-image` on your `PATH` or under
 `~/.local/share/graalvm`; override with `make native NATIVE_IMAGE=...`.
 
-## Uberjar (alternative)
+## Run a locally built JAR
 
 ```sh
 make build
@@ -92,8 +93,7 @@ Some features use external tools when available; PDF ingest requires one:
 - `rg` (ripgrep) — accelerates `denote grep`.
 - `fd` — accelerates the note listing behind `denote find`, `links`,
   and `backlinks`.
-- `pdftotext` (Poppler) — required for PDF sources in `denote llm-wiki`
-  ingest.
+- `pdftotext` (Poppler) — required for PDF sources in `denote llm-wiki start`.
 - `$VISUAL` / `$EDITOR` — the editor used to open notes (falls back to
   `vi`).
 
