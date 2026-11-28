@@ -31,6 +31,17 @@
                   ["setup" "--unknown"]]]
       (is (= 2 (:exit (run args)))))))
 
+(deftest project-lifecycle
+  (let [home (temp-dir)
+        cwd (temp-dir)
+        run #(cli/run ["skill" % "--project"] {:env {"HOME" home}, :cwd cwd})]
+    (is (str/starts-with? (:out (run "status")) "Not installed:"))
+    (is (zero? (:exit (run "setup"))))
+    (is (str/starts-with? (:out (run "status")) "Installed:"))
+    (is (zero? (:exit (run "remove"))))
+    (is (not (.exists (java.io.File. cwd ".agents/skills/denote"))))
+    (is (not (.exists (java.io.File. home ".agents"))))))
+
 (deftest setup-refuses-unrelated-and-modified-destinations
   (doseq [kind [:directory :file :symlink :modified :extra-file :child-symlink]]
     (let [root (temp-dir)
@@ -62,6 +73,9 @@
       (let [before
               (if (= kind :file) (slurp dest) (slurp (str dest "/SKILL.md")))]
         (is (= 4 (:exit (setup))) (str kind))
+        (doseq [verb ["status" "remove"]]
+          (is (= 4 (:exit (cli/run ["skill" verb "--target" root] harness)))
+              (str kind)))
         (is (= before
                (if (= kind :file)
                  (slurp dest)

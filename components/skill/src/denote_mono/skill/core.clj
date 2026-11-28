@@ -34,8 +34,8 @@
                         (= expected (slurp file)))))
                [["SKILL.md" loader] [marker ownership]])))
 
-(defn setup
-  [target env cwd]
+(defn lifecycle
+  [action target env cwd]
   (let [home (get env "HOME")
         _ (when (and (not target) (str/blank? home))
             (throw (ex-info "HOME is unset; supply --target PATH"
@@ -53,23 +53,36 @@
                                         (str cwd "/" target))))
         dest (io/file parent "denote")
         path (.toPath dest)]
-    (if (exists-no-follow? path)
-      (when-not (managed? dest)
-        (throw (ex-info
-                 (str "Refusing unrelated or modified skill destination: " dest)
-                 {:type :collision})))
-      (do (Files/createDirectories
-            (.toPath parent)
-            (make-array java.nio.file.attribute.FileAttribute 0))
-          (let [staging (Files/createTempDirectory
-                          (.toPath parent)
-                          ".denote-skill-"
-                          (make-array java.nio.file.attribute.FileAttribute 0))]
-            (try
-              (spit (str staging "/SKILL.md") loader)
-              (spit (str staging "/" marker) ownership)
-              (Files/move staging path (make-array java.nio.file.CopyOption 0))
-              (finally (Files/deleteIfExists (.resolve staging "SKILL.md"))
+    (when (and (exists-no-follow? path) (not (managed? dest)))
+      (throw (ex-info (str "Refusing unrelated or modified skill destination: "
+                           dest)
+                      {:type :collision})))
+    (case action
+      "status"
+        (str (if (exists-no-follow? path) "Installed: " "Not installed: ") dest)
+      "remove" (if (exists-no-follow? path)
+                 (do (doseq [name ["SKILL.md" marker]]
+                       (Files/delete (.resolve path ^String name)))
+                     (Files/delete path)
+                     (str "Removed: " dest))
+                 (str "Not installed: " dest))
+      "setup"
+        (do (when-not (exists-no-follow? path)
+              (Files/createDirectories
+                (.toPath parent)
+                (make-array java.nio.file.attribute.FileAttribute 0))
+              (let [staging (Files/createTempDirectory
+                              (.toPath parent)
+                              ".denote-skill-"
+                              (make-array java.nio.file.attribute.FileAttribute
+                                          0))]
+                (try (spit (str staging "/SKILL.md") loader)
+                     (spit (str staging "/" marker) ownership)
+                     (Files/move staging
+                                 path
+                                 (make-array java.nio.file.CopyOption 0))
+                     (finally
+                       (Files/deleteIfExists (.resolve staging "SKILL.md"))
                        (Files/deleteIfExists (.resolve staging ^String marker))
-                       (Files/deleteIfExists staging))))))
-    (str "Installed denote skill loader: " dest "/SKILL.md")))
+                       (Files/deleteIfExists staging)))))
+            (str "Installed denote skill loader: " dest "/SKILL.md")))))

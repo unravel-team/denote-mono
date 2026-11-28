@@ -1044,12 +1044,19 @@ Batch mutations print their plan and require --yes."})
 (defn- handle-skill
   [{:keys [env cwd]} args]
   (let [{:keys [options arguments errors]}
-          (tools-cli/parse-opts args [[nil "--target PATH"]])]
+          (tools-cli/parse-opts args [[nil "--target PATH"] [nil "--project"]])]
     (cond errors {:exit (exit-codes :usage), :out (str/join "\n" errors)}
           (and (= ["show"] arguments) (empty? options))
             {:exit (exit-codes :success), :out (skill/show)}
-          (= ["setup"] arguments) {:exit (exit-codes :success),
-                                   :out (skill/setup (:target options) env cwd)}
+          (and (= 1 (count arguments))
+               (#{"setup" "remove" "status"} (first arguments))
+               (not (and (:target options) (:project options))))
+            {:exit 0,
+             :out (skill/lifecycle
+                    (first arguments)
+                    (if (:project options) ".agents/skills" (:target options))
+                    env
+                    cwd)}
           :else {:exit (exit-codes :usage),
                  :out "Usage: denote skill show | setup [--target PATH]"})))
 

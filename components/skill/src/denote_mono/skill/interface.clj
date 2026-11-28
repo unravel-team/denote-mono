@@ -3,4 +3,4 @@
   (:require [denote-mono.skill.core :as core]))
 
 (defn show [] (core/show))
-(defn setup [target env cwd] (core/setup target env cwd))
+(defn lifecycle [action target env cwd] (core/lifecycle action target env cwd))
