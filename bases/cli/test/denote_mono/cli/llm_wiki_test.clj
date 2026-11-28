@@ -51,6 +51,51 @@
     (spit path body)
     path))
 
+(deftest portable-source-lifecycle
+  (let [note
+          (value! "new" "--title" "Portable" "--source" "https://example.org")
+        id (:identifier note)
+        ref "file:~/source.txt"]
+    (value! "update" id "--body-file" (body-file "First") "--source" ref)
+    (value! "update" id "--body-file" (body-file "Next"))
+    (is (str/includes? (:out (command "read" id)) ref))
+    (is (zero? (:exit (command "index"))))
+    (is (not (str/includes? (:out (command "lint")) ref)))
+    (fs/delete-file *source*)
+    (let [lint (command "lint")]
+      (is (= 3 (:exit lint)))
+      (is (str/includes? (:out lint) "external-source-unavailable")))))
+
+(deftest migrate-sources-preserves-note
+  (let [{:keys [path]}
+          (value! "new" "--title" "Old" "--source" "https://example.org")
+        file (str *root* "/brain/" path)
+        before (str (slurp file)
+                    "- [keep label](file:/old/home/source.txt)\r\n"
+                      "- [absent](file:/old/home/missing.txt)\r\n"
+                    "- [another](file:/old/home2/file.txt)\r\n"
+                      "## Later\r\n[body](file:/old/home/source.txt)")
+        migrate #(command "migrate-sources" "--old-home" "/old/home" %)]
+    (spit file before)
+    (is (not (zero? (:exit
+                      (command "migrate-sources" "--old-home" "/old/home")))))
+    (is (not (zero? (:exit (command "migrate-sources"
+                                    "--old-home" "/old/home"
+                                    "--dry-run" "--apply")))))
+    (let [preview (migrate "--dry-run")]
+      (is (zero? (:exit preview)))
+      (is (= {"file:~/missing.txt" false, "file:~/source.txt" true}
+             (into {}
+                   (map (juxt :to :available))
+                   (:changes (edn/read-string (:out preview)))))))
+    (is (= before (slurp file)))
+    (is (zero? (:exit (migrate "--apply"))))
+    (is (= (-> before
+               (str/replace "[keep label](file:/old/home/"
+                            "[keep label](file:~/")
+               (str/replace "[absent](file:/old/home/" "[absent](file:~/"))
+           (slurp file)))))
+
 (deftest explicit-ingest-lifecycle
   (let [start (value! "start" *source*)
         id (:id start)

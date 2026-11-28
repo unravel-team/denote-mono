@@ -74,7 +74,7 @@
 
 (defn- valid-readable? [path] (.canRead (File. ^String path)))
 
-(defn- normalize-source-path
+(defn normalize-source-path
   "Expand a leading `~/` using CONTEXT env, and strip `file:` prefixes."
   [context source-path]
   (-> source-path

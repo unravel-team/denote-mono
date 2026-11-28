@@ -269,7 +269,7 @@
       (is (contains? checks :non-denote-file))
       (is (contains? checks :broken-link))
       (is (contains? checks :missing-source))
-      (is (contains? checks :source-missing-on-disk))
+      (is (contains? checks :external-source-unavailable))
       (is (contains? checks :orphan))
       (is (contains? checks :invalid-sequence))
       (is (contains? checks :duplicate-sequence))
@@ -359,7 +359,7 @@
                (mapv (juxt :check :path :detail) problems)))))))
 
 (deftest lint-invalid-source-ref-test
-  (doseq [target ["file:~/sources/original.md" "file:../original.md" "file: "]]
+  (doseq [target ["file:../original.md" "file: "]]
     (testing (str "unsupported source target: " target)
       (let [context (clean-wiki-context)
             path (write-note! context

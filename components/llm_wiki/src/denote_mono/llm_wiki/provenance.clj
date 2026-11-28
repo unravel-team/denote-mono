@@ -24,7 +24,10 @@
   citations before writing llm-wiki provenance."
   [ref]
   (when-let [ref (nonblank-source-ref ref)]
-    (cond (or (source/url? ref) (str/starts-with? ref "denote:")) ref
+    (cond (or (source/url? ref)
+              (str/starts-with? ref "denote:")
+              (str/starts-with? ref "file:~/"))
+            ref
           (raw/link-ref ref) (raw/link-ref ref)
           :else
             (let [path (source/file-uri-path ref)]
@@ -58,6 +61,11 @@
                                   {:type :validation})))
                 ref)
             (source/url? ref) ref
+            (str/starts-with? ref "file:~/")
+              (or (get aliases
+                       (source/file-uri (source/normalize-source-path context
+                                                                      ref)))
+                  ref)
             (raw/link-ref ref) (existing-raw-ref context (raw/link-ref ref))
             :else (let [path (source/file-uri-path ref)]
                     (when-not (absolute-path? path)

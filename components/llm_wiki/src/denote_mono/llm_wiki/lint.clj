@@ -47,7 +47,8 @@
   "False only for a raw or file: source REF whose file is gone."
   [context ref]
   (cond (raw/link-ref ref) (fs/exists? (raw/ref->path context ref))
-        (str/starts-with? ref "file:") (fs/exists? (source/file-uri-path ref))
+        (str/starts-with? ref "file:")
+          (fs/exists? (source/normalize-source-path context ref))
         :else true))
 
 (defn- source-problems
@@ -71,7 +72,9 @@
                           "source must be an HTTP(S) URL or an absolute file path: "
                           target))
                     (not (source-on-disk? context ref))
-                      (problem :source-missing-on-disk
+                      (problem (if (raw/link-ref ref)
+                                 :source-missing-on-disk
+                                 :external-source-unavailable)
                                relative-path
                                (str "source not on disk: " ref)))))
               targets)))))

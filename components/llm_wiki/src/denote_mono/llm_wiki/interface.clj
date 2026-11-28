@@ -3,6 +3,7 @@
   (:require [denote-mono.llm-wiki.core :as core]
             [denote-mono.llm-wiki.index :as index]
             [denote-mono.llm-wiki.lint :as lint]
+            [denote-mono.llm-wiki.migration :as migration]
             [denote-mono.llm-wiki.run :as run]
             [denote-mono.llm-wiki.scaffold :as scaffold]
             [denote-mono.llm-wiki.source :as source]))
@@ -16,6 +17,7 @@
   [context path opts]
   (source/prepare-source context path opts))
 (defn ingest-history [context path] (scaffold/ingest-history context path))
+(defn migrate-sources [context opts] (migration/migrate-sources context opts))
 (defn lint [context opts] (lint/lint context opts))
 (defn new-note [context opts] (core/new-note context opts))
 (defn update-note [context ref opts] (core/update-note context ref opts))

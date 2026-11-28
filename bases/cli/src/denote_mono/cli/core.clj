@@ -77,6 +77,7 @@ Commands:
   llm-wiki finish         Close an ingest (--run ID --remaining TEXT)
   llm-wiki history SOURCE Show prior ingest evidence
   llm-wiki index|log      Maintain the index and activity log
+  llm-wiki migrate-sources --old-home ABS (--dry-run|--apply)
   llm-wiki lint           Structural wiki checks (--fix)
   silo list        List configured silos
   silo path [NAME] Print the path of a silo
@@ -697,12 +698,16 @@ Batch mutations print their plan and require --yes."})
 
 (def ^:private llm-wiki-options
   (into [[nil "--fix" "Repair index/scaffold (lint)"]
+         [nil "--old-home ABS" "Exact former home directory (migrate-sources)"]
+         [nil "--dry-run" "Preview source migration"]
+         [nil "--apply" "Apply source migration"]
          [nil "--run ID" "Explicit ingest record from start"]
          [nil "--title TITLE" "Note or log entry title"]
          [nil "--keywords LIST" "Comma-separated note keywords"]
          [nil "--parent SEQUENCE" "Parent Folgezettel sequence (new)"]
-         [nil "--source REF" "Provenance: raw/NAME, URL, or denote:ID" :multi
-          true :default [] :update-fn conj]
+         [nil "--source REF"
+          "Provenance: raw/NAME, file: URI, URL, or denote:ID" :multi true
+          :default [] :update-fn conj]
          [nil "--body-file FILE" "Markdown body; - reads stdin (new/update)"]
          [nil "--to ID" "Existing link target (link)"]
          [nil "--operation NAME" "Activity name (log)"]
@@ -774,11 +779,11 @@ Batch mutations print their plan and require --yes."})
     :subcommands ["show" "setup"]}
    {:name "llm-wiki",
     :usage
-    "llm-wiki start SOURCE | status | read FILE_OR_ID | new | update NOTE | link NOTE | finish | history SOURCE | index | log | lint [OPTIONS]",
+    "llm-wiki start SOURCE | status | read FILE_OR_ID | new | update NOTE | link NOTE | finish | history SOURCE | index | log | lint | migrate-sources [OPTIONS]",
     :description "LLM-maintained wiki operations",
     :options llm-wiki-options,
     :subcommands ["start" "status" "read" "new" "update" "link" "finish"
-                  "history" "index" "log" "lint"]}
+                  "history" "index" "log" "lint" "migrate-sources"]}
    {:name "seq",
     :usage "seq SUBCOMMAND [ARGS] [OPTIONS]",
     :description "Folgezettel sequence operations",
@@ -1095,7 +1100,7 @@ Batch mutations print their plan and require --yes."})
                (io/file (:cwd context) body-file))))))
 
 (def ^:private llm-wiki-usage
-  "Usage: denote llm-wiki start SOURCE | status --run ID | read FILE_OR_ID | new --title TITLE | update NOTE --body-file FILE | link NOTE --to ID | finish --run ID | history SOURCE | index | log --operation OP --title TITLE | lint")
+  "Usage: denote llm-wiki start SOURCE | status --run ID | read FILE_OR_ID | new --title TITLE | update NOTE --body-file FILE | link NOTE --to ID | finish --run ID | history SOURCE | index | log --operation OP --title TITLE | lint | migrate-sources --old-home ABS (--dry-run|--apply)")
 
 (defn- handle-llm-wiki
   [global-opts harness args]
@@ -1104,7 +1109,8 @@ Batch mutations print their plan and require --yes."})
         [subcommand & refs] arguments
         arity (case subcommand
                 ("start" "read" "update" "link" "history") 1
-                ("status" "new" "finish" "index" "log" "lint") 0
+                ("status" "new" "finish" "index" "log" "lint" "migrate-sources")
+                  0
                 nil)]
     (if (or errors (nil? arity) (not= arity (count refs)))
       {:exit (exit-codes :usage),
@@ -1130,6 +1136,7 @@ Batch mutations print their plan and require --yes."})
                        (throw (ex-info "Supply --to ID" {:type :validation})))
                    "finish" (llm-wiki/finish context options)
                    "history" (llm-wiki/ingest-history context (first refs))
+                   "migrate-sources" (llm-wiki/migrate-sources context options)
                    "index" (llm-wiki/regenerate-index context)
                    "log" (do (llm-wiki/record-log context
                                                   {:operation (:operation

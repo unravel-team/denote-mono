@@ -119,7 +119,15 @@ denote --root ROOT llm-wiki new --title "An answer" --parent 1 \
   --body-file /tmp/answer.md
 ```
 
-`--source` accepts raw references, absolute file URIs, HTTP(S) URLs, and existing `denote:ID` references.
+`--source` accepts raw references, absolute file URIs, home-relative file links such as `file:~/Documents/input.md`, HTTP(S) URLs, and existing `denote:ID` references. Denote keeps `~/` in the note. To check the file, it resolves `~/` against the current home.
+
+To replace a former home directory in Markdown Sources and Citations, first preview the exact mapping:
+
+```sh
+denote --root ROOT llm-wiki migrate-sources --old-home /old/home --dry-run
+```
+
+Review each `:from` and `:to` pair. `:available false` means the mapped target is absent on this machine. Repeat with `--apply` instead of `--dry-run` to write the links, including unavailable ones. Denote does not search for replacements. Lint reports unavailable external files separately from missing bundled `raw/` files. Either finding still exits 3.
 A new note requires at least one source or an open `--run`.
 The CLI refuses missing raw captures and unknown note citations.
 Do not invent identifiers or edit raw files.
