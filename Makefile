@@ -111,7 +111,11 @@ test-poly: ## Run Polylith tests
 	clojure -M:poly test
 
 .PHONY: test
-test: test-version test-unit ## Run default test suite
+test: test-version test-install test-unit ## Run default test suite
+
+.PHONY: test-install
+test-install: ## Exercise installation against a disposable offline release
+	sh scripts/install_test.sh $(if $(NATIVE_TEST_BIN),"$(NATIVE_TEST_BIN)")
 
 .PHONY: test-version
 test-version:

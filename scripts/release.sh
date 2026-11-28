@@ -43,6 +43,7 @@ cp -RL "$home/legal" "$work/package/LICENSES/graalvm"
 COPYFILE_DISABLE=1 tar -czf "$work/$name" -C "$work/package" denote LICENSE LICENSES
 tar -xzf "$work/$name" -C "$work/unpacked"
 scripts/artifact-smoke.sh "$work/unpacked/denote" "$version"
+make test-install NATIVE_TEST_BIN="$work/unpacked/denote"
 clean_source
 [[ $(git rev-parse HEAD) == "$commit" ]] || fail 'Source commit changed during build.'
 (cd "$work"; shasum -a 256 "$name" > SHA256SUMS; shasum -a 256 -c SHA256SUMS)
