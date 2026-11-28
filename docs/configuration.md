@@ -2,6 +2,8 @@
 
 Without a config file, notes use `~/Documents/notes`. Reading or previewing a note does not create this directory. Writing the first note creates it. This default does not select a wiki.
 
+For scripts, `version`, `skill status`, `config show`, and `find` accept `--json-envelope`. On success they print one JSON object with `status` set to `ok` and the result in `data`. Errors keep their usual exit code and text on stderr. `find --json` still prints one note per line. `config show --json` still prints the config object itself.
+
 How to set up the config file — with `denote init` or by hand — plus the
 silo selection for each command and where
 to look when something is off.

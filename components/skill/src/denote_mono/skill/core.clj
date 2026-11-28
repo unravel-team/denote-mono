@@ -82,10 +82,14 @@
                            dest)
                       {:type :collision})))
     (case action
-      "status" (str (cond (not installed?) "Not installed: "
-                          (and project (not linked?)) "Missing project link: "
-                          :else "Installed: ")
-                    files)
+      "status" {:installed (boolean installed?),
+                :directory (str dest),
+                :project-link (when linked? (str link)),
+                :message (str (cond (not installed?) "Not installed: "
+                                    (and project (not linked?))
+                                      "Missing project link: "
+                                    :else "Installed: ")
+                              files)}
       "remove" (if (exists-no-follow? path)
                  (do (when linked? (Files/delete link))
                      (doseq [name ["SKILL.md" marker]]

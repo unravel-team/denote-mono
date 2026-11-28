@@ -41,6 +41,23 @@
   [& args]
   (cli/run (into ["--config" *config-path*] args) *harness*))
 
+(deftest opt-in-json-envelope
+  (let [data (fn [& args]
+               (let [{:keys [exit out]} (apply run-cli
+                                          (concat args ["--json-envelope"]))]
+                 (is (zero? exit))
+                 (is (str/starts-with? out "{\"status\":\"ok\",\"data\":"))
+                 (get (json/read-str out) "data")))]
+    (is (= (json/read-str (:out (run-cli "config" "show" "--json")))
+           (data "config" "show")))
+    (is (= (mapv json/read-str
+             (str/split-lines (:out (run-cli "find" "--json"))))
+           (data "find")))
+    (is (string? (get (data "version") "version")))
+    (is (false? (get (data "skill" "status" "--target" *work-root*)
+                     "installed")))
+    (is (= 2 (:exit (run-cli "find" "--json" "--json-envelope"))))))
+
 (deftest run-help
   (testing "no args, help, --help, -h all return success and help text"
     (doseq [args [[] ["help"] ["--help"] ["-h"]]]

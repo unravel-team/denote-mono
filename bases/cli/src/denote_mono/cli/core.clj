@@ -148,8 +148,12 @@ Batch mutations print their plan and require --yes."})
                    str/trim)
            "dev")))
 
+(def ^:private envelope-option
+  [nil "--json-envelope" "Print one JSON object with status and data"])
+(defn- envelope [data] (json/write-str (array-map :status "ok" :data data)))
+
 (def ^:private find-options
-  (into [[nil "--match REGEX" "Filter by basename regex"]
+  (into [envelope-option [nil "--match REGEX" "Filter by basename regex"]
          [nil "--keyword KW" "Filter by keyword"]
          [nil "--signature SIG" "Filter by exact signature"]
          [nil "--title REGEX" "Filter by title regex"]
@@ -290,8 +294,9 @@ Batch mutations print their plan and require --yes."})
       (dissoc :relative-path)))
 
 (defn- render-notes
-  [notes {:keys [json edn print0]}]
-  (cond json (str/join "\n" (map #(json/write-str (note-for-wire %)) notes))
+  [notes {:keys [json edn print0 json-envelope]}]
+  (cond json-envelope (envelope (mapv note-for-wire notes))
+        json (str/join "\n" (map #(json/write-str (note-for-wire %)) notes))
         edn (str/join "\n" (map #(pr-str (note-for-wire %)) notes))
         ;; NUL terminates EVERY record (find -print0 semantics), so
         ;; consumers like xargs -0 never see a stray trailing byte.
@@ -357,8 +362,8 @@ Batch mutations print their plan and require --yes."})
 (defn- interactive-output?
   "Selection engages only on a terminal and when no scripted output format
   was requested."
-  [context {:keys [json edn print0]}]
-  (boolean (and (:tty? context) (not (or json edn print0)))))
+  [context {:keys [json edn print0 json-envelope]}]
+  (boolean (and (:tty? context) (not (or json edn print0 json-envelope)))))
 
 (defn- find-notes
   "Filter and sort notes; on a terminal narrow with the selector (Enter
@@ -395,12 +400,14 @@ Batch mutations print their plan and require --yes."})
   [global-opts harness args]
   (let [{:keys [options arguments errors]} (tools-cli/parse-opts args
                                                                  find-options)]
-    (if errors
-      {:exit (exit-codes :usage), :out (str/join "\n" errors)}
-      (find-notes (make-context (merge-context-opts global-opts options)
-                                harness)
-                  options
-                  (first arguments)))))
+    (cond errors {:exit (exit-codes :usage), :out (str/join "\n" errors)}
+          (and (:json-envelope options) (some options [:edn :json :print0]))
+            {:exit 2, :out "Choose one output format"}
+          :else (find-notes (make-context (merge-context-opts global-opts
+                                                              options)
+                                          harness)
+                            options
+                            (first arguments)))))
 
 (defn- resolve-note-path
   "Resolve FILE-OR-ID to a note path: an identifier looks the note up in
@@ -683,7 +690,7 @@ Batch mutations print their plan and require --yes."})
 (def ^:private config-options
   ;; No --silo/--root here: config show/path are about the configuration
   ;; itself, not any silo context. --config picks the file to inspect.
-  [[nil "--json" "JSON output (show)"]
+  [envelope-option [nil "--json" "JSON output (show)"]
    [nil "--config PATH" "Config file path"]])
 
 (def ^:private doctor-options
@@ -693,7 +700,7 @@ Batch mutations print their plan and require --yes."})
    [nil "--config PATH" "Config file path"]])
 
 (def ^:private skill-options
-  [[nil "--target PATH" "Use this skills parent directory"]
+  [envelope-option [nil "--target PATH" "Use this skills parent directory"]
    [nil "--project"
     "Use this project's .agents and .claude skill directories"]])
 
@@ -704,7 +711,8 @@ Batch mutations print their plan and require --yes."})
   "Command surface used for dispatch documentation, per-command --help,
   and completion scripts."
   [{:name "version",
-    :usage "version",
+    :usage "version [--json-envelope]",
+    :options [envelope-option],
     :description "Print the installed version"}
    {:name "init",
     :usage "init [OPTIONS]",
@@ -1023,8 +1031,14 @@ Batch mutations print their plan and require --yes."})
             {:exit (exit-codes :success), :out (skill/show)}
           (and (= 1 (count arguments))
                (#{"setup" "remove" "status"} (first arguments))
-               (not (and (:target options) (:project options))))
-            {:exit 0, :out (skill/lifecycle (first arguments) options env cwd)}
+               (not (and (:target options) (:project options)))
+               (or (not (:json-envelope options)) (= ["status"] arguments)))
+            (let [result (skill/lifecycle (first arguments) options env cwd)]
+              {:exit 0,
+               :out (cond (:json-envelope options) (envelope (dissoc result
+                                                               :message))
+                          (map? result) (:message result)
+                          :else result)})
           :else {:exit (exit-codes :usage),
                  :out (str "Usage: denote " skill-usage)})))
 
@@ -1244,6 +1258,9 @@ Updated "
         global-opts (merge-context-opts global-opts options)
         config-file (or (:config global-opts) (config/config-path env))]
     (cond errors {:exit (exit-codes :usage), :out (str/join "\n" errors)}
+          (and (:json-envelope options)
+               (or (:json options) (not= arguments ["show"])))
+            {:exit 2, :out "Use config show --json-envelope without --json"}
           ;; The path prints either way; the exit code lets scripts test
           ;; existence (print-result sends the no-match case to stderr).
           (= subcommand "path") {:exit (if (.isFile (io/file config-file))
@@ -1253,9 +1270,10 @@ Updated "
           (= subcommand "show")
             (let [cfg (load-validated-config global-opts env)]
               {:exit (exit-codes :success),
-               :out (if (:json options)
-                      (json/write-str cfg)
-                      (str/trimr (with-out-str (pprint/pprint cfg))))})
+               :out (cond (:json-envelope options) (envelope cfg)
+                          (:json options) (json/write-str cfg)
+                          :else (str/trimr (with-out-str (pprint/pprint
+                                                           cfg))))})
           :else {:exit (exit-codes :usage),
                  :out "Usage: denote config show|path"})))
 
@@ -1353,6 +1371,8 @@ Updated "
                                                   :out help-text}
              (and (some #{"--help" "-h"} command-args) (command-help command))
                {:exit (exit-codes :success), :out (command-help command)}
+             (and (= command "version") (= ["--json-envelope"] command-args))
+               {:exit 0, :out (envelope {:version (subs (version-string) 7)})}
              (= command "help") (handle-help command-args)
              (= command "update") (handle-update command-args)
              (= command "skill") (handle-skill harness command-args)
