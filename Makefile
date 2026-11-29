@@ -84,7 +84,7 @@ check-cljkondo:
 
 .PHONY: check-zprint
 check-zprint:
-	zprint -c $(CLOJURE_SOURCES)
+	zprint --url-only "file://$(CURDIR)/.zprint.edn" -fsc $(CLOJURE_SOURCES)
 
 # Loading the CLI entry namespace transitively compiles every brick.
 # Scoped to denote_mono files: dependency warnings are outside this workspace. Reflection that the JVM tolerates kills
@@ -100,7 +100,7 @@ check: check-tagref check-cljkondo check-zprint check-reflection ## Check lint/s
 
 .PHONY: format
 format: ## Format Clojure code with zprint
-	@if [ -n "$(CLOJURE_SOURCES)" ]; then zprint -lfw $(CLOJURE_SOURCES); fi
+	@if [ -n "$(CLOJURE_SOURCES)" ]; then zprint --url-only "file://$(CURDIR)/.zprint.edn" -lfw $(CLOJURE_SOURCES); fi
 
 .PHONY: test-unit
 test-unit: ## Run unit tests through cognitect test-runner
