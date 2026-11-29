@@ -8,6 +8,15 @@ printed by `bash scripts/release-tools.sh cli` and
 both the JDK and Native Image. If the JDK is outside the usual local macOS bundle directory, set
 `GRAALVM_HOME` to that JDK. The build also requires the
 project's check tools, a native compiler and the project dependencies.
+The release workflow pins GraalVM (including `native-image`), the Clojure CLI,
+and, on the style runner, clj-kondo, zprint, Rust/Cargo and tagref in
+`scripts/release-tools.sh`. Both formatting commands read the tracked
+`.zprint.edn` directly. All three runners install fish and check zsh
+before the completion and installer tests (`scripts/ci-shells.sh`).
+The runner image supplies Git, Make, the C compiler, linker and SDK. The
+style runner includes rustup. Each image supplies sh/bash, curl, tar,
+gzip, xz or unzip, shasum and standard Unix file and text utilities. Ubuntu also supplies apt and sudo.
+These OS tools follow the runner image, not individually frozen packages.
 
 Run `make release`. It checks the source, runs checks and tests, builds the
 versioned JAR, and compiles one archive for this host. It unpacks the
@@ -42,18 +51,22 @@ fish .agents/plans/release-next/publish-denote.fish
 
 Use fish, jj, Git, jq, git-cliff and an owner-authenticated GitHub CLI.
 The script pins the approved commit. Leave an empty jj change directly above it.
-Local and remote main must both be ancestors of that commit. Before confirmation,
-the script checks origin, formats the source, builds the host archive, runs the
-gates and shows the pending commits and release notes. Use `--dry-run` for an
-offline rehearsal: it uses the cached remote bookmark and stops at confirmation.
+For the retry after `v2.0.173` was not published, type `v2.0.176`.
+Local and remote main can equal the candidate or be its ancestors. The script checks origin, formats the source, runs the gates and builds the
+host archive. It shows the pending commits and release notes before asking for the tag. Use `--dry-run` for an
+offline rehearsal: it uses the cached remote bookmark and stops before the tag prompt.
 It does not move bookmarks or create tags.
 
 Type the displayed tag to publish. The script moves local main to the approved
-commit, pushes it without force and dispatches the native build workflow.
+commit. If remote main is behind, it pushes without force. It then dispatches
+the native build workflow.
 **At that point the source is public, but there is no binary release.**
 This Mac cannot build the Linux native images. Each of the three workflow
 runners builds, unpacks and checks its own executable's embedded version.
-The script waits for the exact dispatched run and checks its workflow, commit,
+The script prints job states for the exact dispatch every 15 seconds. If a
+job fails, it names the job and stops without waiting for the others. Open
+the run URL in the recovery message. The other jobs can still be running.
+On success the script checks the workflow, commit,
 jobs and archive checksums. It runs the downloaded Mac executable's version
 check against the locally rebuilt version. Archive bytes need not be identical.
 
