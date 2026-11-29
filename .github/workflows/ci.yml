@@ -19,11 +19,11 @@ concurrency:
 jobs:
   check-and-test:
     name: Check and test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
@@ -31,27 +31,27 @@ jobs:
         id: tools
         run: |
           echo "graal=$(bash scripts/release-tools.sh graal)" >> "$GITHUB_OUTPUT"
-          echo "cli=$(bash scripts/release-tools.sh cli)" >> "$GITHUB_OUTPUT"
+          for tool in cli kondo zprint; do echo "$tool=$(bash scripts/release-tools.sh "$tool")" >> "$GITHUB_OUTPUT"; done
+      - name: Install test shells
+        run: bash scripts/ci-shells.sh
 
       - name: Set up Java
-        uses: graalvm/setup-graalvm@v1
+        uses: graalvm/setup-graalvm@60e76998d25690099182b796e99b8804da582d90 # v1
         with:
           distribution: graalvm
           java-version: ${{ steps.tools.outputs.graal }}
 
       - name: Set up Clojure tools
-        uses: DeLaGuardo/setup-clojure@13.6.1
+        uses: DeLaGuardo/setup-clojure@4c7a6f613e5089821bb3bb2a33a3ee115578580d # 13.6.1
         with:
           cli: ${{ steps.tools.outputs.cli }}
-          clj-kondo: '2026.10.26'
-          zprint: '1.3.0'
-
-      - name: Set up Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+          clj-kondo: ${{ steps.tools.outputs.kondo }}
+          zprint: ${{ steps.tools.outputs.zprint }}
 
       - name: Install tagref
         run: |
-          cargo install tagref --version 1.13.0 --locked
+          rustup toolchain install "$(bash scripts/release-tools.sh rust)" --profile minimal
+          cargo +"$(bash scripts/release-tools.sh rust)" install tagref --version "$(bash scripts/release-tools.sh tagref)" --locked
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - name: Check toolchain
