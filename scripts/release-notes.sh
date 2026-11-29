@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+command -v git-cliff >/dev/null || { echo 'release-notes requires git-cliff.' >&2; exit 2; }
 version=$(bash scripts/version.sh build-version)
 # First release under the owner-publish policy: exclude everything up to 0.7.120.
 base=b1ede211d6324eb2f0d3812fd69eac020d31925e

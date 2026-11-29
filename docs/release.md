@@ -21,8 +21,9 @@ floor is **2.39** (Ubuntu 24.04), not a static musl build. The Apple Silicon bui
 
 ## Preview the notes
 
-With git-cliff 2.14.2 on `PATH`, run `make release-notes`. Like the build,
-this reads Git `HEAD`, not uncommitted edits. The first 1.2 preview starts
+Install [git-cliff](https://git-cliff.org/docs/installation/) on `PATH` (tested with 2.14.2).
+Run `make release-notes`. Like `make version`, this reads Git `HEAD`, not uncommitted edits.
+The first preview starts
 after `b1ede211` (`v0.7.120`). Later previews start after the highest
 reachable release tag since that commit. Fetch the full release tags
 before review. Only features and fixes appear. Breaking entries explain

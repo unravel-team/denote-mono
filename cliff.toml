@@ -3,7 +3,8 @@ body = """
 ## {{ version }}
 {% for group, commits in commits | group_by(attribute="group") %}
 ### {{ group }}
-{% for commit in commits %}- {% if commit.breaking %}**Breaking:** {% endif %}{{ commit.message | upper_first }}
+{% for commit in commits %}- {% if commit.breaking %}**Breaking:** {% endif %}{{ commit.message | upper_first }}{% if commit.breaking_description %}
+  {{ commit.breaking_description }}{% endif %}
 {% endfor %}{% endfor %}
 """
 
@@ -13,9 +14,6 @@ filter_unconventional = true
 tag_pattern = '^v[0-9]+\.[0-9]+\.[0-9]+$'
 # Review corrections for the first range, without rewriting its commits.
 commit_preprocessors = [
-  { pattern = '^feat\(llm-wiki\)!: split an llm-wiki into raw and wiki folders', replace = 'feat(wiki)!: move the contents of a flat wiki into wiki/ under its existing root. Denote keeps new source captures in raw/ beside wiki/.' },
-  { pattern = '^fix\(cli\)!: reparent under a parent file', replace = 'fix(cli)!: pass the parent note path, not its sequence number, to denote seq reparent FILE PARENT-FILE' },
-  { pattern = '^feat\(wiki\): replace internal agents with explicit deterministic ingest commands', replace = 'feat(wiki)!: replace llm-wiki ingest with start SOURCE, read, new or update --run ID, then finish --run ID. For query, ask your agent to find and read notes and cite their IDs. For lint --deep, run llm-wiki lint for structural checks, then ask your agent to compare claims against sources. Run denote skill setup to teach the agent this workflow.' },
   { pattern = '^feat\(skill\): ship live agent guide and safe discovery loader setup', replace = 'feat(skill): teach your agent the wiki commands with denote skill setup' },
   { pattern = '^fix\(version\): embed plain commit-count versions with full-history guards', replace = 'fix(version): show the release number without a leading v in denote --version' },
 ]
