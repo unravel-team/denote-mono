@@ -19,6 +19,7 @@ sh -c '
 ```
 
 The installer checks the release checksum and installs `~/.local/bin/denote`.
+Native releases support Apple Silicon and Linux (arm64 or amd64).
 Add `~/.local/bin` to your `PATH`. See [Installation](docs/installation.md)
 for supported platforms, manual downloads, and shell completions.
 

@@ -19,8 +19,7 @@ sh -c '
 '
 ```
 
-The script installs `~/.local/bin/denote` for macOS or Linux on arm64 or
-amd64. It does not install helper tools or edit shell files. Add
+The script installs `~/.local/bin/denote` for Apple Silicon or Linux (arm64 or amd64). It does not install helper tools or edit shell files. Add
 `~/.local/bin` to your PATH if needed. Run `denote skill setup` next.
 
 For an exact release, pass its tag to the saved installer, for example
@@ -35,7 +34,7 @@ Linux binaries need glibc 2.39 or newer (Ubuntu 24.04 or equivalent).
 
 Download `SHA256SUMS` and your archive from the **same tag** on
 [GitHub Releases](https://github.com/unravel-team/denote-mono/releases).
-Use `darwin` for macOS or `linux` for Linux, and `amd64` or `arm64` for the CPU.
+Choose `darwin_arm64`, `linux_arm64`, or `linux_amd64`. Intel macOS is unsupported.
 For example, on Apple Silicon, hash `denote_X.Y.Z_darwin_arm64.tar.gz` with
 `shasum -a 256`. On Linux, use `sha256sum`. Stop unless the checksum file
 contains exactly one entry for that filename and the hashes match.

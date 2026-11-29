@@ -23,6 +23,14 @@ case $1 in
 esac
 MOCK
 chmod +x "$work/bin/curl"
+# Reject Intel macOS before a network lookup, including check-only updates.
+printf '#!/bin/sh\ncase $1 in -s) echo Darwin ;; -m) echo x86_64 ;; esac\n' > "$work/bin/uname"
+chmod +x "$work/bin/uname"
+for args in '' '--update unused 1.2.9 --check'; do
+  if sh install.sh $args > "$work/result" 2>&1; then exit 1; fi
+  grep -Fq 'Intel macOS is unsupported' "$work/result"
+done
+rm "$work/bin/uname"
 asset=denote_1.2.9_$(bash scripts/release-tools.sh platform).tar.gz
 package() {
   printf '#!/bin/sh\necho "denote %s"\n' "$1" > "$work/package/denote"

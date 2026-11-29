@@ -15,8 +15,6 @@ jobs:
         include:
           - runner: macos-15
             platform: darwin_arm64
-          - runner: macos-15-intel
-            platform: darwin_amd64
           - runner: ubuntu-24.04-arm
             platform: linux_arm64
           - runner: ubuntu-24.04
@@ -41,7 +39,7 @@ jobs:
       - uses: DeLaGuardo/setup-clojure@13.6.1
         with:
           cli: ${{ steps.tools.outputs.cli }}
-      # The x86 Linux runner owns the style gates for this commit. All four
+      # The x86 Linux runner owns the style gates for this commit. All three
       # runners test, compile, unpack and exercise their own executable.
       - uses: DeLaGuardo/setup-clojure@13.6.1
         if: matrix.platform == 'linux_amd64'

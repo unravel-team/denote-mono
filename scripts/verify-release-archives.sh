@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Verify an unmerged gh run download; stage only the five public assets.
+# Verify an unmerged gh run download; stage only the four public assets.
 set -euo pipefail
 fail() { echo "$*" >&2; exit 1; }
 [[ $# == 4 ]] || fail 'usage: verify-release-archives.sh SHA VERSION DOWNLOAD_DIR NEW_ASSET_DIR'
@@ -7,9 +7,9 @@ sha=$1 version=$2 source=$3 dest=$4
 [[ $sha =~ ^[0-9a-f]{40}$ && $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'Invalid release identity.'
 shopt -s dotglob nullglob
 entries=("$source"/*)
-[[ ${#entries[@]} == 4 ]] || fail 'Expected exactly four workflow artifacts.'
+[[ ${#entries[@]} == 3 ]] || fail 'Expected exactly three workflow artifacts.'
 mkdir "$dest"
-for target in darwin_amd64 darwin_arm64 linux_amd64 linux_arm64; do
+for target in darwin_arm64 linux_amd64 linux_arm64; do
   dir="$source/denote-$sha-$target"
   name="denote_${version}_${target}.tar.gz"
   entries=("$dir"/*)

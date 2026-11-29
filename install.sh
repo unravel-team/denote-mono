@@ -10,6 +10,10 @@ valid_tag() {
   printf '%s\n' "$1" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
 }
 
+case $(uname -s) in Darwin) os=darwin ;; Linux) os=linux ;; *) fail 'Unsupported operating system.' ;; esac
+case $(uname -m) in arm64|aarch64) arch=arm64 ;; x86_64|amd64) arch=amd64 ;; *) fail 'Unsupported CPU.' ;; esac
+[ "$os-$arch" != darwin-amd64 ] || fail 'Intel macOS is unsupported. Use Apple Silicon or Linux.'
+
 current=
 check=no
 if [ "${1:-}" = --update ]; then
@@ -45,8 +49,6 @@ if [ -n "$current" ]; then
     }' || fail 'Refusing an implicit downgrade. Specify the older tag explicitly.'
   fi
 fi
-case $(uname -s) in Darwin) os=darwin ;; Linux) os=linux ;; *) fail 'Unsupported operating system.' ;; esac
-case $(uname -m) in arm64|aarch64) arch=arm64 ;; x86_64|amd64) arch=amd64 ;; *) fail 'Unsupported CPU.' ;; esac
 asset=denote_${version}_${os}_${arch}.tar.gz
 [ ! -d "$target" ] || fail 'Install target is a directory.'
 dir=$(dirname "$target")
