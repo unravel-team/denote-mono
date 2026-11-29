@@ -34,64 +34,32 @@ the version.
 
 ## Publish as the owner
 
-**Step 1: push reviewed main and start a build.** Review the complete
-history before approving the commit. Use an
-empty jj change above it, with no other editors. The following commands
-are for fish, from the checkout root. Check that `origin` names
-`unravel-team/denote-mono` on GitHub. Set `approved` to the reviewed full
-SHA, not the name of a moving bookmark. Stop on any failure.
+Run this command from the reviewed checkout. The script is private to the owner.
 
-```fish
-set approved FULL_REVIEWED_SHA
-jj git fetch --remote origin
-and test (jj log -r @- --no-graph -T commit_id) = "$approved"
-and test -z "$(jj diff --summary)"
-and git merge-base --is-ancestor (jj log -r 'main@origin' --no-graph -T commit_id) "$approved"
-and jj bookmark set main -r "$approved"
-and jj git push --remote origin --bookmark main
-and test (gh api repos/unravel-team/denote-mono/commits/main --jq .sha) = "$approved"
-and gh workflow run release.yml --repo unravel-team/denote-mono --ref main
+```sh
+fish .agents/plans/release-next/publish-denote.fish
 ```
 
-This normal push makes the source available to the runners. It does not
-publish a binary or create a tag. Record the run ID from the dispatch
-URL or the Actions page. Wait for all three jobs in that run to succeed.
+Use fish, jj, Git, jq, git-cliff and an owner-authenticated GitHub CLI.
+The script pins the approved commit. Leave an empty jj change directly above it.
+Local and remote main must both be ancestors of that commit. Before confirmation,
+the script checks origin, formats the source, builds the host archive, runs the
+gates and shows the pending commits and release notes. Use `--dry-run` for an
+offline rehearsal: it uses the cached remote bookmark and stops at confirmation.
+It does not move bookmarks or create tags.
 
-**Step 2: inspect the run and publish once.** Read the private owner
-script `.agents/plans/release-next/publish-denote.fish`. It is not in a
-public checkout. With fish, jj, git, gh (authenticated as the owner), jq,
-git-cliff, and the local build tools available, run:
+Type the displayed tag to publish. The script moves local main to the approved
+commit, pushes it without force and dispatches the native build workflow.
+**At that point the source is public, but there is no binary release.**
+This Mac cannot build the Linux native images. Each of the three workflow
+runners builds, unpacks and checks its own executable's embedded version.
+The script waits for the exact dispatched run and checks its workflow, commit,
+jobs and archive checksums. It runs the downloaded Mac executable's version
+check against the locally rebuilt version. Archive bytes need not be identical.
 
-```fish
-fish .agents/plans/release-next/publish-denote.fish RUN_ID
-```
-
-The script accepts an already pushed `main`, not divergent history. It requires an empty change above local `main`. It runs `make format`.
-If files change, it stops. Otherwise it runs `make release` and checks
-the hosted build:
-
-1. Inspect the specified run, not the most recent successful run.
-2. Require a successful run of `release.yml` in the intended repository
-   whose `head_sha` equals the approved SHA. Require all three matrix jobs.
-   Never select a run or release by recency, version alone, or branch name.
-3. Download the three artifacts **from that run ID**, into separate
-   directories. Each name is `denote-SHA-OS_ARCH`. Require exactly one
-   archive per expected pair: darwin/arm64, linux/arm64,
-   linux/amd64. Reject missing, duplicate or unexpected files.
-4. Derive the version from the approved commit in a full checkout.
-   Require each archive name to be `denote_VERSION_OS_ARCH.tar.gz` and its
-   checksum file to name just that archive. Check each SHA-256, then
-   write one sorted three-entry `SHA256SUMS`. Keep all archives unchanged.
-   The checksums detect transfer mistakes. To establish their origin, check the repository, workflow, run ID and commit above.
-
-Read the pending commits and release notes at the prompt. If you approve them, type the exact tag. The script refuses an existing local tag,
-remote tag or GitHub release. It pushes the approved SHA to `main` and
-the annotated tag in one non-forced atomic push. It then creates one release
-with the three archives, the combined manifest and a corresponding-source
-link. The staged files remain under `dist/publish.*` for inspection.
-
-If the push or upload fails, inspect the remote refs and any draft or
-public release before deciding how to recover. Do not rerun blindly,
-move a published tag, or overwrite assets. For a published correction,
-use a new version. After publication, run `denote update`, then
-`denote --version` to check the installed release.
+Only then does the script create an annotated tag, push it and create the release
+with three archives, one checksum manifest and the source link. It refuses
+existing tags and releases. On failure, use the stage and recovery step printed
+by the script. Check remote state before retrying a write whose result is unknown.
+Never move a public tag or overwrite a release. After publication, run
+`denote update`, then `denote --version`.
